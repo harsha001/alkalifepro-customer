@@ -63,7 +63,7 @@ $("btn").onclick=function(){
   if(!name||!phone){alert("Please fill your company name and phone.");return;}
   try{localStorage.setItem("alk",JSON.stringify({name:name,phone:phone}));}catch(e){}
   var msg="*New order - ALKALIFE PRO*\n"+qty+" x 200ml Box (48 bottles)\n\nCompany: "+name+"\nPhone: "+phone;
-  window.location.href="https://wa.me/"+OWNER_WA+"?text="+encodeURIComponent(msg);
+  if(window.AndroidApp&&AndroidApp.openWhatsApp){AndroidApp.openWhatsApp(OWNER_WA,msg);}else{window.location.href="https://wa.me/"+OWNER_WA+"?text="+encodeURIComponent(msg);}
 };
 </script>
 </body></html>
