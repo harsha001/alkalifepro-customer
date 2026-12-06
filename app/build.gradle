@@ -1,18 +1,36 @@
 plugins { id 'com.android.application' }
 
+def ksPath = System.getenv("KEYSTORE_FILE")
+def ksValid = ksPath != null && ksPath != "" && new File(ksPath).exists() && new File(ksPath).length() > 0
+
 android {
     namespace 'com.alkalifepro.app'
     compileSdk 34
+
+    signingConfigs {
+        release {
+            if (ksValid) {
+                storeFile file(ksPath)
+                storePassword System.getenv("KEYSTORE_PASSWORD")
+                keyAlias System.getenv("KEY_ALIAS")
+                keyPassword System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
 
     defaultConfig {
         applicationId "com.alkalifepro.app"
         minSdk 24
         targetSdk 34
-        versionCode 1
-        versionName "1.0"
+        versionCode System.getenv("VERSION_CODE") ? System.getenv("VERSION_CODE").toInteger() : 1
+        versionName "1." + (System.getenv("VERSION_CODE") ?: "0")
     }
+
     buildTypes {
-        release { minifyEnabled false }
+        release {
+            signingConfig ksValid ? signingConfigs.release : signingConfigs.debug
+            minifyEnabled false
+        }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
