@@ -12,6 +12,7 @@ import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import android.webkit.WebSettings;
 import android.webkit.WebViewClient;
+import android.webkit.WebResourceRequest;
 import java.io.InputStream;
 import java.io.ByteArrayOutputStream;
 
@@ -28,9 +29,25 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setDatabaseEnabled(true);
         web.addJavascriptInterface(new Bridge(), "AndroidApp");
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                String u = request.getUrl().toString();
+                if (u.startsWith("tel:")) { openDial(u); return true; }
+                return false;
+            }
+        });
         setContentView(web);
         String html = readAsset("index.html");
         web.loadDataWithBaseURL("https://alkalife-pro.web.app/", html, "text/html", "utf-8", null);
+    }
+
+    private void openDial(String url) {
+        try {
+            Intent i = new Intent(Intent.ACTION_DIAL, Uri.parse(url));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Exception ignored) {}
     }
 
     public class Bridge {
@@ -55,17 +72,10 @@ public class MainActivity extends Activity {
             });
         }
 
-        // Open the phone dialer with a number pre-filled (user presses call).
         @JavascriptInterface
         public void dial(final String number) {
             runOnUiThread(new Runnable() {
-                public void run() {
-                    try {
-                        Intent i = new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + number));
-                        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                        startActivity(i);
-                    } catch (Exception ignored) {}
-                }
+                public void run() { openDial("tel:" + number); }
             });
         }
     }

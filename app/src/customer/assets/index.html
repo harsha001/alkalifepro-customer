@@ -75,8 +75,6 @@ input:focus,select:focus{outline:2px solid var(--blue);border-color:var(--blue)}
     <div id="qtyCustomWrap" style="display:none"><label>Enter number of boxes</label><input id="qtyCustom" type="number" min="1" placeholder="e.g. 15" oninput="qtyChange()"></div>
   </div>
   <div class="card">
-    <label>Ordering as</label>
-    <select id="custSel" onchange="selCompany()"></select>
     <label>Company name</label><input id="name" placeholder="Company name">
     <label>Phone</label><input id="phone" type="tel" placeholder="Mobile number" onblur="watchMine()">
     <button class="btn" style="margin-top:14px" id="btn">Place order</button>
@@ -105,7 +103,7 @@ function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){retur
 function rupee(n){return "₹"+Number(n||0).toLocaleString('en-IN');}
 function fmt(ms){try{return new Date(ms).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});}catch(e){return "";}}
 function phoneKey(p){return String(p||"").replace(/\D/g,"")||"unknown";}
-function dial(n){if(window.AndroidApp&&AndroidApp.dial){AndroidApp.dial(String(n));}else{window.location.href="tel:"+n;}}
+function dial(n){var num=String(n).replace(/[^0-9+]/g,"");if(window.AndroidApp&&AndroidApp.dial){AndroidApp.dial(num);}else{window.location.href="tel:"+num;}}
 function invoiceHtml(o){
   var pct=o.invGstPct||5;var half=pct/2;var cgst=Math.round((o.invGst||0)/2*100)/100;
   return '<!DOCTYPE html><html><head><meta charset="utf-8"><style>'+
@@ -132,36 +130,18 @@ function invoiceHtml(o){
 function savePdf(o){var h=invoiceHtml(o);if(window.AndroidApp&&AndroidApp.savePdf){AndroidApp.savePdf(h,esc(o.invNo));}else{var w=window.open("","_blank");if(w){w.document.write(h);w.document.close();}else{alert("Open in the app to save.");}}}
 
 function dialOwner(){dial("7330922689");}
-var qty=0, mine=[], firstMine=true, seenInv={}, companies=[];
-try{companies=JSON.parse(localStorage.getItem("alk_companies")||"[]");}catch(e){companies=[];}
-try{var old=JSON.parse(localStorage.getItem("alk")||"{}");if((!companies||!companies.length)&&old.phone){companies=[{company:old.name||"",phone:old.phone}];}}catch(e){}
+var qty=0, mine=[], firstMine=true, seenInv={};
+try{var old=JSON.parse(localStorage.getItem("alk")||"{}");if(old.name)$("name").value=old.name;if(old.phone)$("phone").value=old.phone;}catch(e){}
 try{seenInv=JSON.parse(localStorage.getItem("alk_seen")||"{}");}catch(e){}
-function saveCompanies(){try{localStorage.setItem("alk_companies",JSON.stringify(companies));}catch(e){}}
-function fillSelect(sel){
-  var o=companies.map(function(c,i){return '<option value="'+i+'">'+esc(c.company||c.phone)+'</option>';}).join("");
-  o+='<option value="new">+ Add new company</option>';
-  $("custSel").innerHTML=o;
-  $("custSel").value=(sel==null?(companies.length?"0":"new"):sel);
-}
-function selCompany(){
-  var v=$("custSel").value;
-  if(v==="new"){$("name").value="";$("phone").value="";$("name").focus();}
-  else{var c=companies[+v];if(c){$("name").value=c.company||"";$("phone").value=c.phone||"";watchMine();}}
-}
-fillSelect(null);selCompany();
 function qtyChange(){var v=$("qtySel").value;if(v==="custom"){$("qtyCustomWrap").style.display="block";qty=Math.max(0,+($("qtyCustom").value||0));}else{$("qtyCustomWrap").style.display="none";qty=+v;}}
 qtyChange();
-function upsertCompany(name,phone){
-  for(var i=0;i<companies.length;i++){if(companies[i].phone===phone&&(companies[i].company||"")===name){companies[i]={company:name,phone:phone};saveCompanies();fillSelect(String(i));return;}}
-  companies.push({company:name,phone:phone});saveCompanies();fillSelect(String(companies.length-1));
-}
 $("btn").onclick=function(){
   if(!qty){alert("Please add at least one box.");return;}
   var name=$("name").value.trim(),phone=$("phone").value.trim();
   if(!name||!phone){alert("Please fill your company name and phone.");return;}
   $("btn").disabled=true;$("btn").textContent="Sending...";
   db.collection("orders").add({company:name,phone:phone,boxes:qty,item:"200ml Box (48 bottles)",status:"New",paid:false,customerPaid:false,invoiceSent:false,createdAt:Date.now()})
-   .then(function(){upsertCompany(name,phone);var o=$("ok");o.innerHTML="✓ Order placed! ALKALIFE PRO has been notified.";o.classList.add("show");$("qtySel").value="10";qtyChange();$("btn").disabled=false;$("btn").textContent="Place order";watchMine();})
+   .then(function(){try{localStorage.setItem("alk",JSON.stringify({name:name,phone:phone}));}catch(e){}var o=$("ok");o.innerHTML="✓ Order placed! ALKALIFE PRO has been notified.";o.classList.add("show");$("qtySel").value="10";qtyChange();$("btn").disabled=false;$("btn").textContent="Place order";watchMine();})
    .catch(function(){alert("Could not send. Check internet.");$("btn").disabled=false;$("btn").textContent="Place order";});
 };
 function renderMine(){
