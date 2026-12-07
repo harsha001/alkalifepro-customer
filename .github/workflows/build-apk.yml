@@ -22,7 +22,7 @@ jobs:
         env:
           KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
         run: printf '%s' "$KS_B64" | base64 -d > "$RUNNER_TEMP/alkalife.jks" 2>/dev/null || true
-      - name: Build release APK
+      - name: Build release APKs (customer + owner)
         env:
           KEYSTORE_FILE: ${{ runner.temp }}/alkalife.jks
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -30,14 +30,19 @@ jobs:
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           VERSION_CODE: ${{ github.run_number }}
         run: gradle assembleRelease --no-daemon
-      - name: Upload APK artifact
+      - name: Collect APKs
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/customer/release/app-customer-release.apk out/ALKALIFE-PRO-customer.apk
+          cp app/build/outputs/apk/owner/release/app-owner-release.apk out/ALKALIFE-PRO-owner.apk
+      - name: Upload APKs artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ALKALIFE-PRO-apk
-          path: app/build/outputs/apk/release/app-release.apk
-      - name: Publish APK as a Release
+          name: ALKALIFE-PRO-apks
+          path: out/*.apk
+      - name: Publish APKs as a Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.${{ github.run_number }}
-          name: ALKALIFE PRO APK (build ${{ github.run_number }})
-          files: app/build/outputs/apk/release/app-release.apk
+          tag_name: v2.${{ github.run_number }}
+          name: ALKALIFE PRO apps (build ${{ github.run_number }})
+          files: out/*.apk

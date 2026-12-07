@@ -1,13 +1,11 @@
 package com.alkalifepro.app;
 
 import android.app.Activity;
-import android.content.Intent;
-import android.net.Uri;
 import android.os.Bundle;
-import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
-import android.webkit.WebViewClient;
-import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import java.io.InputStream;
+import java.io.ByteArrayOutputStream;
 
 public class MainActivity extends Activity {
     private WebView web;
@@ -16,60 +14,27 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         web = new WebView(this);
-        web.getSettings().setJavaScriptEnabled(true);
-        web.getSettings().setDomStorageEnabled(true);
-        web.addJavascriptInterface(new Bridge(), "AndroidApp");
-        web.setWebViewClient(new WebViewClient() {
-            @Override
-            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                String url = request.getUrl().toString();
-                if (url.contains("wa.me") || url.contains("whatsapp")
-                        || url.startsWith("mailto:") || url.startsWith("tel:")
-                        || url.startsWith("intent:")) {
-                    openExternal(url);
-                    return true;
-                }
-                return false;
-            }
-        });
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setDatabaseEnabled(true);
         setContentView(web);
-        web.loadUrl("file:///android_asset/index.html");
+        String html = readAsset("index.html");
+        // Load with an https base URL so Firebase sees a proper origin (not file://)
+        web.loadDataWithBaseURL("https://alkalife-pro.web.app/", html, "text/html", "utf-8", null);
     }
 
-    private void openExternal(String url) {
+    private String readAsset(String name) {
         try {
-            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(i);
-        } catch (Exception ignored) {}
-    }
-
-    public class Bridge {
-        @JavascriptInterface
-        public void openWhatsApp(final String phone, final String text) {
-            runOnUiThread(new Runnable() {
-                public void run() {
-                    String enc;
-                    try { enc = java.net.URLEncoder.encode(text, "UTF-8").replace("+", "%20"); }
-                    catch (Exception e) { enc = ""; }
-                    String waUrl = "https://wa.me/" + phone + "?text=" + enc;
-                    String[] pkgs = {"com.whatsapp", "com.whatsapp.w4b"};
-                    for (String p : pkgs) {
-                        try {
-                            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(waUrl));
-                            i.setPackage(p);
-                            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                            startActivity(i);
-                            return;
-                        } catch (Exception ignored) {}
-                    }
-                    try {
-                        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(waUrl));
-                        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                        startActivity(i);
-                    } catch (Exception ignored) {}
-                }
-            });
+            InputStream is = getAssets().open(name);
+            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = is.read(buf)) > 0) bo.write(buf, 0, n);
+            is.close();
+            return bo.toString("UTF-8");
+        } catch (Exception e) {
+            return "<h1>Error loading app</h1>";
         }
     }
 

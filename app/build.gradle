@@ -19,11 +19,22 @@ android {
     }
 
     defaultConfig {
-        applicationId "com.alkalifepro.app"
         minSdk 24
         targetSdk 34
         versionCode System.getenv("VERSION_CODE") ? System.getenv("VERSION_CODE").toInteger() : 1
         versionName "1." + (System.getenv("VERSION_CODE") ?: "0")
+    }
+
+    flavorDimensions "role"
+    productFlavors {
+        customer {
+            dimension "role"
+            applicationId "com.alkalifepro.customer"
+        }
+        owner {
+            dimension "role"
+            applicationId "com.alkalifepro.owner"
+        }
     }
 
     buildTypes {
