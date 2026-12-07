@@ -2,6 +2,8 @@ package com.alkalifepro.app;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
@@ -15,7 +17,7 @@ import java.io.ByteArrayOutputStream;
 
 public class MainActivity extends Activity {
     private WebView web;
-    private WebView printWeb; // kept referenced during a print job
+    private WebView printWeb;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -32,7 +34,6 @@ public class MainActivity extends Activity {
     }
 
     public class Bridge {
-        // Called from the owner app to turn an invoice's HTML into a PDF via Android's print system.
         @JavascriptInterface
         public void savePdf(final String html, final String jobName) {
             runOnUiThread(new Runnable() {
@@ -50,6 +51,20 @@ public class MainActivity extends Activity {
                         }
                     });
                     printWeb.loadDataWithBaseURL("https://alkalife-pro.web.app/", html, "text/html", "utf-8", null);
+                }
+            });
+        }
+
+        // Open the phone dialer with a number pre-filled (user presses call).
+        @JavascriptInterface
+        public void dial(final String number) {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    try {
+                        Intent i = new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + number));
+                        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        startActivity(i);
+                    } catch (Exception ignored) {}
                 }
             });
         }
