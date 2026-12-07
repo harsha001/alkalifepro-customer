@@ -10,34 +10,20 @@ body{font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--i
 .wrap{max-width:480px;margin:0 auto}
 button{font-family:inherit;cursor:pointer;border:none;background:none}
 img{display:block}
-header{background:linear-gradient(135deg,var(--blue),var(--dblue));color:#fff;text-align:center;padding:24px 16px 18px;border-radius:0 0 22px 22px}
-header img{height:64px;width:auto;margin:0 auto 6px;background:#fff;border-radius:12px;padding:5px}
+header{background:linear-gradient(135deg,var(--blue),var(--dblue));color:#fff;text-align:center;padding:22px 16px 16px;border-radius:0 0 22px 22px}
+header img{height:60px;width:auto;margin:0 auto 6px;background:#fff;border-radius:12px;padding:5px}
 header .tag{font-size:11px;color:#DBEAFE;letter-spacing:1px;font-weight:700}
 .sec{padding:16px}
 .h{font-size:13px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.6px;margin:6px 2px 10px}
 .card{background:var(--card);border-radius:16px;padding:16px;box-shadow:0 1px 3px rgba(15,23,42,.07);margin-bottom:12px}
-.prod{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.prod .nm{font-size:15px;font-weight:700}
-.step{display:flex;align-items:center;gap:12px}
-.step button{width:34px;height:34px;border-radius:9px;font-size:20px;font-weight:700}
-.step .minus{border:1px solid #CBD5E1;background:#fff;color:var(--blue)}
-.step .plus{background:var(--blue);color:#fff}
-.step .q{font-size:17px;font-weight:700;min-width:20px;text-align:center}
-label{display:block;font-size:12px;font-weight:700;color:var(--mute);margin:12px 0 5px}
-input{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;font-size:15px;font-family:inherit}
-input:focus{outline:2px solid var(--blue);border-color:var(--blue)}
-.btn{width:100%;padding:16px;border-radius:14px;color:#fff;font-size:16px;font-weight:800;background:var(--blue);box-shadow:0 6px 16px rgba(29,78,216,.35)}
-.note{font-size:12px;color:var(--mute);text-align:center;margin-top:8px}
-.ok{display:none;margin-top:14px;padding:14px;border-radius:12px;background:var(--greenbg);border:1px solid #BBF7D0;color:#166534;font-size:14px;line-height:1.5}
-.ok.show{display:block}
-.foot{text-align:center;color:var(--orange);font-style:italic;font-weight:600;padding:16px;font-size:13px}
+.nm{font-size:16px;font-weight:700}
 .pill{font-size:11px;font-weight:800;padding:3px 10px;border-radius:20px;white-space:nowrap}
 .p-new{background:var(--amberbg);color:var(--amber)}.p-sent{background:#E0F2FE;color:#0369A1}.p-done{background:#DCFCE7;color:#15803D}
 .p-paid{background:var(--greenbg);color:var(--green)}.p-unpaid{background:#FEE2E2;color:var(--red)}
 .row{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
 .acts{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
-.sm{flex:1;min-width:80px;padding:9px;border-radius:9px;font-size:13px;font-weight:700;text-align:center}
-.b-blue{background:var(--blue);color:#fff}.b-green{background:var(--green);color:#fff}.b-out{background:#fff;border:1px solid var(--line);color:#334155}
+.sm{flex:1;min-width:76px;padding:9px;border-radius:9px;font-size:13px;font-weight:700;text-align:center}
+.b-blue{background:var(--blue);color:#fff}.b-green{background:var(--green);color:#fff}.b-out{background:#fff;border:1px solid var(--line);color:#334155}.b-orange{background:var(--orange);color:#fff}
 .summary{display:flex;gap:10px;padding:14px 16px 0}
 .stat{flex:1;background:var(--card);border-radius:14px;padding:12px;box-shadow:0 1px 3px rgba(15,23,42,.06)}
 .stat .n{font-size:22px;font-weight:800}.stat .l{font-size:11px;color:var(--mute)}
@@ -45,6 +31,20 @@ input:focus{outline:2px solid var(--blue);border-color:var(--blue)}
 .banner.show{display:block}
 .empty{text-align:center;color:var(--mute);padding:36px 16px}
 .conn{font-size:11px;text-align:center;color:var(--mute);padding:4px}
+label{display:block;font-size:12px;font-weight:700;color:var(--mute);margin:10px 0 5px}
+input{width:100%;padding:11px;border:1px solid var(--line);border-radius:10px;font-size:15px;font-family:inherit}
+input:focus{outline:2px solid var(--blue);border-color:var(--blue)}
+.scrim{position:fixed;inset:0;background:rgba(15,23,42,.5);z-index:40;display:none;align-items:flex-end;justify-content:center}
+.scrim.open{display:flex}
+.sheet{background:#fff;width:100%;max-width:480px;border-radius:20px 20px 0 0;padding:18px 18px 28px;max-height:92vh;overflow:auto}
+.sheet h3{margin:4px 0 4px;font-size:18px}
+.totbox{background:var(--bg);border-radius:12px;padding:12px;margin-top:12px;font-size:14px}
+.totbox .l{display:flex;justify-content:space-between;padding:3px 0;color:var(--mute)}
+.totbox .l.big{color:var(--ink);font-weight:800;font-size:17px;border-top:1px solid var(--line);margin-top:6px;padding-top:8px}
+.save{width:100%;margin-top:14px;padding:15px;border-radius:12px;background:var(--orange);color:#fff;font-size:16px;font-weight:800}
+.cancel{width:100%;margin-top:8px;padding:12px;color:var(--mute);font-weight:600}
+.saved{font-size:12px;color:var(--green);font-weight:700;margin-top:6px;display:none}
+.saved.show{display:block}
 </style></head><body>
 <div class="banner" id="banner">\ud83d\udd14 New order!</div>
 <div class="wrap">
@@ -60,6 +60,7 @@ input:focus{outline:2px solid var(--blue);border-color:var(--blue)}
   <div id="list"></div>
 </div>
 </div>
+<div class="scrim" id="scrim"><div class="sheet" id="sheet"></div></div>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
@@ -70,10 +71,18 @@ var db=firebase.firestore();
 </script>
 
 <script>
+var LOGO=document.querySelector('header img').src;
+// business details for invoices
+var BIZ={name:"ALKALIFE PRO",addr:"401, Vaishnavi Apartments, Kondapur, Hyderabad",phone:"73309 22689",gst:"36JBKPK5470A1ZL",email:"alkalifepro@gmail.com",bank:"IndusInd Bank",acc:"252042612821",ifsc:"INDB0001522",signatory:"Harsha Vardhan"};
 function $(i){return document.getElementById(i);}
-function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function esc(s){return String(s==null?"":s).replace(/[&<>\"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function rupee(n){return "\u20b9"+Number(n||0).toLocaleString('en-IN');}
 function fmt(ms){try{return new Date(ms).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});}catch(e){return "";}}
-var first=true, orders=[];
+function phoneKey(p){return String(p||"").replace(/\D/g,"")||"unknown";}
+var first=true, orders=[], customers={};
+
+db.collection("customers").onSnapshot(function(s){customers={};s.docs.forEach(function(d){customers[d.id]=d.data();});render();},function(){});
+
 function pill(o){
   var st=o.status==="New"?'<span class="pill p-new">NEW</span>':o.status==="Sent"?'<span class="pill p-sent">SENT</span>':o.status==="Delivered"?'<span class="pill p-done">DELIVERED</span>':'';
   var pd=o.paid?'<span class="pill p-paid">PAID</span>':'<span class="pill p-unpaid">UNPAID</span>';
@@ -86,11 +95,12 @@ function render(){
   if(!orders.length){$("list").innerHTML='<div class="empty">No orders yet.</div>';return;}
   $("list").innerHTML=orders.map(function(o){
     var b="";
-    if(o.status==="New")b+='<button class="sm b-blue" onclick="setStatus(\''+o.id+'\',\'Sent\')">Sent to supplier</button>';
-    else if(o.status==="Sent")b+='<button class="sm b-green" onclick="setStatus(\''+o.id+'\',\'Delivered\')">Mark delivered</button>';
-    if(!o.paid)b+='<button class="sm b-out" onclick="setPaid(\''+o.id+'\',true)">Mark paid</button>';
+    if(o.status==="New")b+='<button class="sm b-blue" onclick="setStatus(\''+o.id+'\',\'Sent\')">Sent</button>';
+    else if(o.status==="Sent")b+='<button class="sm b-green" onclick="setStatus(\''+o.id+'\',\'Delivered\')">Delivered</button>';
+    if(!o.paid)b+='<button class="sm b-out" onclick="setPaid(\''+o.id+'\',true)">Paid</button>';
     else b+='<button class="sm b-out" onclick="setPaid(\''+o.id+'\',false)">Unpaid</button>';
-    return '<div class="card"><div class="row"><div><div class="nm" style="font-size:16px;font-weight:700">'+esc(o.company)+'</div>'+
+    b+='<button class="sm b-orange" onclick="openInvoice(\''+o.id+'\')">Invoice</button>';
+    return '<div class="card"><div class="row"><div><div class="nm">'+esc(o.company)+'</div>'+
       '<div style="font-size:13px;color:var(--mute)">'+esc(o.boxes)+' box'+(o.boxes>1?'es':'')+' &#183; '+esc(o.phone)+'</div>'+
       '<div style="font-size:12px;color:var(--mute)">'+fmt(o.createdAt)+'</div></div>'+
       '<div style="text-align:right;display:flex;flex-direction:column;gap:4px;align-items:flex-end">'+pill(o)+'</div></div>'+
@@ -99,18 +109,82 @@ function render(){
 }
 function setStatus(id,s){db.collection("orders").doc(id).update({status:s}).catch(function(){alert("Update failed.");});}
 function setPaid(id,v){db.collection("orders").doc(id).update({paid:v}).catch(function(){alert("Update failed.");});}
-function alertNew(){
-  var b=$("banner");b.classList.add("show");
-  try{if(navigator.vibrate)navigator.vibrate([200,100,200]);}catch(e){}
-  setTimeout(function(){b.classList.remove("show");},4000);
-}
+function alertNew(){var b=$("banner");b.classList.add("show");try{if(navigator.vibrate)navigator.vibrate([200,100,200]);}catch(e){}setTimeout(function(){b.classList.remove("show");},4000);}
+
 db.collection("orders").orderBy("createdAt","desc").onSnapshot(function(snap){
   $("conn").style.display="none";
-  if(!first){
-    snap.docChanges().forEach(function(ch){ if(ch.type==="added" && !ch.doc.metadata.hasPendingWrites){ alertNew(); } });
-  }
+  if(!first){snap.docChanges().forEach(function(ch){if(ch.type==="added"&&!ch.doc.metadata.hasPendingWrites){alertNew();}});}
   orders=snap.docs.map(function(d){var x=d.data();x.id=d.id;return x;});
   first=false; render();
-}, function(err){ $("conn").textContent="Connection problem. Pull to refresh."; });
+}, function(err){ $("conn").textContent="Connection problem."; });
+
+// ---------- invoice ----------
+function closeSheet(){$("scrim").classList.remove("open");}
+$("scrim").addEventListener("click",function(e){if(e.target===$("scrim"))closeSheet();});
+
+function openInvoice(id){
+  var o=null;for(var i=0;i<orders.length;i++){if(orders[i].id===id){o=orders[i];break;}}
+  if(!o)return;
+  var c=customers[phoneKey(o.phone)]||{};
+  var h='<h3>Invoice \u2014 '+esc(o.company)+'</h3>'+
+    '<div style="font-size:12px;color:var(--mute)">Saved once, reused next time.</div>'+
+    '<label>Company name</label><input id="iName" value="'+esc(c.company||o.company||"")+'">'+
+    '<label>Address</label><input id="iAddr" value="'+esc(c.addr||"")+'" placeholder="Billing address">'+
+    '<label>Customer GSTIN (optional)</label><input id="iGst" value="'+esc(c.gstin||"")+'" placeholder="GSTIN">'+
+    '<label>Rate per box (\u20b9, before GST)</label><input id="iRate" type="number" value="'+esc(c.rate||"")+'" placeholder="e.g. 384" oninput="calcInv('+o.boxes+')">'+
+    '<div class="totbox">'+
+      '<div class="l"><span>'+o.boxes+' box'+(o.boxes>1?'es':'')+' \u00d7 rate</span><span id="iBase">\u20b90</span></div>'+
+      '<div class="l"><span>GST 5% (CGST 2.5% + SGST 2.5%)</span><span id="iGstv">\u20b90</span></div>'+
+      '<div class="l big"><span>Total</span><span id="iTot">\u20b90</span></div>'+
+    '</div>'+
+    '<div class="saved" id="iSaved">\u2713 Customer details saved</div>'+
+    '<button class="save" onclick="genInvoice(\''+id+'\')">Save customer &amp; generate PDF</button>'+
+    '<button class="cancel" onclick="closeSheet()">Close</button>';
+  $("sheet").innerHTML=h;$("scrim").classList.add("open");calcInv(o.boxes);
+}
+function calcInv(boxes){
+  var r=+($("iRate").value||0);var base=boxes*r;var gst=Math.round(base*0.05*100)/100;var tot=Math.round((base+gst)*100)/100;
+  $("iBase").textContent=rupee(base);$("iGstv").textContent=rupee(gst);$("iTot").textContent=rupee(tot);
+  return {base:base,gst:gst,tot:tot};
+}
+function genInvoice(id){
+  var o=null;for(var i=0;i<orders.length;i++){if(orders[i].id===id){o=orders[i];break;}}
+  if(!o)return;
+  var name=$("iName").value.trim(),addr=$("iAddr").value.trim(),gstin=$("iGst").value.trim(),rate=+($("iRate").value||0);
+  if(!rate){alert("Please enter the rate per box.");return;}
+  var t=calcInv(o.boxes);
+  // save customer once
+  db.collection("customers").doc(phoneKey(o.phone)).set({company:name,phone:o.phone,addr:addr,gstin:gstin,rate:rate,updatedAt:Date.now()})
+    .then(function(){$("iSaved").classList.add("show");}).catch(function(){});
+  var invNo="INV-"+String(id).slice(-5).toUpperCase();
+  var html=invoiceHtml(o,{company:name,addr:addr,gstin:gstin},rate,t,invNo);
+  if(window.AndroidApp&&AndroidApp.savePdf){AndroidApp.savePdf(html,invNo);}
+  else{var w=window.open("","_blank");if(w){w.document.write(html);w.document.close();}else{alert("Invoice ready. Open in the app to save as PDF.");}}
+}
+function invoiceHtml(o,c,rate,t,invNo){
+  var cgst=Math.round(t.gst/2*100)/100;
+  return '<!DOCTYPE html><html><head><meta charset="utf-8"><style>'+
+    '@page{margin:14mm}body{font-family:Arial,sans-serif;color:#0F172A;font-size:13px}'+
+    '.hd{display:flex;align-items:center;gap:12px;border-bottom:2px solid #1D4ED8;padding-bottom:10px}'+
+    '.hd img{height:54px}.co{font-size:11px;color:#475569;line-height:1.4}.co b{color:#1E3A8A;font-size:14px}'+
+    '.ti{color:#1E3A8A;font-size:22px;font-weight:800;text-align:right}'+
+    'table{width:100%;border-collapse:collapse;margin-top:14px}th{background:#1D4ED8;color:#fff;font-size:11px;padding:8px;text-align:left}td{padding:8px;border-bottom:1px solid #E2E8F0}'+
+    '.tot{margin-top:10px;text-align:right}.tot div{padding:2px 0;color:#475569}.tot .g{font-size:18px;font-weight:800;color:#0F172A}'+
+    '.bank{margin-top:16px;font-size:11px;color:#475569}.sign{margin-top:26px;text-align:right}'+
+    '.foot{margin-top:18px;text-align:center;color:#F97316;font-style:italic}'+
+    '</style></head><body>'+
+    '<div class="hd"><img src="'+LOGO+'"><div class="co"><b>'+BIZ.name+'</b><br>'+BIZ.addr+'<br>Phone: '+BIZ.phone+' &#183; GST: '+BIZ.gst+'</div></div>'+
+    '<div style="display:flex;justify-content:space-between;margin-top:12px">'+
+      '<div><div class="co" style="font-weight:700;color:#64748B">BILL TO</div><div style="font-size:15px;font-weight:700">'+esc(c.company)+'</div><div class="co">'+esc(c.addr||"")+(c.gstin?'<br>GSTIN: '+esc(c.gstin):"")+'<br>'+esc(o.phone)+'</div></div>'+
+      '<div style="text-align:right"><div class="ti">TAX INVOICE</div><div class="co">'+invNo+'<br>'+new Date().toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"})+'</div></div>'+
+    '</div>'+
+    '<table><thead><tr><th>Item</th><th>Qty</th><th>Rate</th><th style="text-align:right">Amount</th></tr></thead>'+
+    '<tbody><tr><td>200ml Box (48 bottles)</td><td>'+o.boxes+'</td><td>'+rupee(rate)+'</td><td style="text-align:right">'+rupee(t.base)+'</td></tr></tbody></table>'+
+    '<div class="tot"><div>Taxable value: '+rupee(t.base)+'</div><div>CGST 2.5%: '+rupee(cgst)+'</div><div>SGST 2.5%: '+rupee(cgst)+'</div><div class="g">Total: '+rupee(t.tot)+'</div><div style="margin-top:4px">'+(o.paid?"PAID":"UNPAID")+'</div></div>'+
+    '<div class="bank">Bank: '+BIZ.bank+' &#183; A/C: '+BIZ.acc+' &#183; IFSC: '+BIZ.ifsc+' &#183; Pay via UPI: '+BIZ.email.split("@")[0]+'@paytm</div>'+
+    '<div class="sign">For '+BIZ.name+'<br><br><b>'+BIZ.signatory+'</b><br>Authorized Signatory</div>'+
+    '<div class="foot">Experience Pure Wellness with Every Sip</div>'+
+    '</body></html>';
+}
 </script>
 </body></html>

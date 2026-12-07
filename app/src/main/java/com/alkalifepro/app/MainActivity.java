@@ -1,14 +1,21 @@
 package com.alkalifepro.app;
 
 import android.app.Activity;
+import android.content.Context;
 import android.os.Bundle;
+import android.print.PrintAttributes;
+import android.print.PrintDocumentAdapter;
+import android.print.PrintManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import android.webkit.WebSettings;
+import android.webkit.WebViewClient;
 import java.io.InputStream;
 import java.io.ByteArrayOutputStream;
 
 public class MainActivity extends Activity {
     private WebView web;
+    private WebView printWeb; // kept referenced during a print job
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -18,10 +25,34 @@ public class MainActivity extends Activity {
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setDatabaseEnabled(true);
+        web.addJavascriptInterface(new Bridge(), "AndroidApp");
         setContentView(web);
         String html = readAsset("index.html");
-        // Load with an https base URL so Firebase sees a proper origin (not file://)
         web.loadDataWithBaseURL("https://alkalife-pro.web.app/", html, "text/html", "utf-8", null);
+    }
+
+    public class Bridge {
+        // Called from the owner app to turn an invoice's HTML into a PDF via Android's print system.
+        @JavascriptInterface
+        public void savePdf(final String html, final String jobName) {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    printWeb = new WebView(MainActivity.this);
+                    printWeb.setWebViewClient(new WebViewClient() {
+                        @Override
+                        public void onPageFinished(WebView view, String url) {
+                            try {
+                                PrintManager pm = (PrintManager) getSystemService(Context.PRINT_SERVICE);
+                                String name = (jobName == null || jobName.isEmpty()) ? "ALKALIFE PRO Invoice" : jobName;
+                                PrintDocumentAdapter adapter = view.createPrintDocumentAdapter(name);
+                                pm.print(name, adapter, new PrintAttributes.Builder().build());
+                            } catch (Exception ignored) {}
+                        }
+                    });
+                    printWeb.loadDataWithBaseURL("https://alkalife-pro.web.app/", html, "text/html", "utf-8", null);
+                }
+            });
+        }
     }
 
     private String readAsset(String name) {
