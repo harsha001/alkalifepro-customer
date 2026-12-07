@@ -23,15 +23,15 @@ header .tag{font-size:11px;color:#DBEAFE;letter-spacing:1px;font-weight:700}
 .step .q{font-size:17px;font-weight:700;min-width:20px;text-align:center}
 .pill{font-size:11px;font-weight:800;padding:3px 10px;border-radius:20px;white-space:nowrap}
 .p-new{background:var(--amberbg);color:var(--amber)}.p-sent{background:#E0F2FE;color:#0369A1}.p-done{background:#DCFCE7;color:#15803D}
-.p-paid{background:var(--greenbg);color:var(--green)}.p-unpaid{background:#FEE2E2;color:var(--red)}.p-inv{background:#EDE9FE;color:#6D28D9}
+.p-paid{background:var(--greenbg);color:var(--green)}.p-unpaid{background:#FEE2E2;color:var(--red)}.p-inv{background:#EDE9FE;color:#6D28D9}.p-claim{background:#DBEAFE;color:#1D4ED8}
 .row{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
 .acts{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
 .sm{flex:1;min-width:76px;padding:9px;border-radius:9px;font-size:13px;font-weight:700;text-align:center}
 .b-blue{background:var(--blue);color:#fff}.b-green{background:var(--green);color:#fff}.b-out{background:#fff;border:1px solid var(--line);color:#334155}.b-orange{background:var(--orange);color:#fff}.b-violet{background:#6D28D9;color:#fff}
 .btn{width:100%;padding:16px;border-radius:14px;color:#fff;font-size:16px;font-weight:800;background:var(--blue);box-shadow:0 6px 16px rgba(29,78,216,.35)}
 label{display:block;font-size:12px;font-weight:700;color:var(--mute);margin:10px 0 5px}
-input{width:100%;padding:11px;border:1px solid var(--line);border-radius:10px;font-size:15px;font-family:inherit}
-input:focus{outline:2px solid var(--blue);border-color:var(--blue)}
+input,select{width:100%;padding:11px;border:1px solid var(--line);border-radius:10px;font-size:15px;font-family:inherit;background:#fff}
+input:focus,select:focus{outline:2px solid var(--blue);border-color:var(--blue)}
 .summary{display:flex;gap:10px;padding:14px 16px 0}
 .stat{flex:1;background:var(--card);border-radius:14px;padding:12px;box-shadow:0 1px 3px rgba(15,23,42,.06)}
 .stat .n{font-size:22px;font-weight:800}.stat .l{font-size:11px;color:var(--mute)}
@@ -48,6 +48,7 @@ input:focus{outline:2px solid var(--blue);border-color:var(--blue)}
 .totbox .l.big{color:var(--ink);font-weight:800;font-size:17px;border-top:1px solid var(--line);margin-top:6px;padding-top:8px}
 .save{width:100%;margin-top:14px;padding:15px;border-radius:12px;background:var(--orange);color:#fff;font-size:16px;font-weight:800}
 .cancel{width:100%;margin-top:8px;padding:12px;color:var(--mute);font-weight:600}
+.await{margin-top:10px;font-size:12px;font-weight:700;color:var(--blue)}
 .foot{text-align:center;color:var(--orange);font-style:italic;font-weight:600;padding:16px;font-size:13px}
 </style></head><body>
 <div class="banner b-new" id="banner">🔔 New order!</div>
@@ -83,12 +84,12 @@ function rupee(n){return "₹"+Number(n||0).toLocaleString('en-IN');}
 function fmt(ms){try{return new Date(ms).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});}catch(e){return "";}}
 function phoneKey(p){return String(p||"").replace(/\D/g,"")||"unknown";}
 function invoiceHtml(o){
-  var cgst=Math.round((o.invGst||0)/2*100)/100;
+  var pct=o.invGstPct||5;var half=pct/2;var cgst=Math.round((o.invGst||0)/2*100)/100;
   return '<!DOCTYPE html><html><head><meta charset="utf-8"><style>'+
-    '@page{margin:14mm}body{font-family:Arial,sans-serif;color:#0F172A;font-size:13px}'+
+    '@page{margin:14mm}body{font-family:Arial,sans-serif;color:#0F172A;font-size:13px;margin:0;padding:10px}'+
     '.hd{display:flex;align-items:center;gap:12px;border-bottom:2px solid #1D4ED8;padding-bottom:10px}'+
-    '.hd img{height:54px}.co{font-size:11px;color:#475569;line-height:1.4}.co b{color:#1E3A8A;font-size:14px}'+
-    '.ti{color:#1E3A8A;font-size:22px;font-weight:800;text-align:right}'+
+    '.hd img{height:50px}.co{font-size:11px;color:#475569;line-height:1.4}.co b{color:#1E3A8A;font-size:14px}'+
+    '.ti{color:#1E3A8A;font-size:20px;font-weight:800;text-align:right}'+
     'table{width:100%;border-collapse:collapse;margin-top:14px}th{background:#1D4ED8;color:#fff;font-size:11px;padding:8px;text-align:left}td{padding:8px;border-bottom:1px solid #E2E8F0}'+
     '.tot{margin-top:10px;text-align:right}.tot div{padding:2px 0;color:#475569}.tot .g{font-size:18px;font-weight:800;color:#0F172A}'+
     '.bank{margin-top:16px;font-size:11px;color:#475569}.sign{margin-top:26px;text-align:right}.foot{margin-top:18px;text-align:center;color:#F97316;font-style:italic}'+
@@ -100,19 +101,19 @@ function invoiceHtml(o){
     '</div>'+
     '<table><thead><tr><th>Item</th><th>Qty</th><th>Rate</th><th style="text-align:right">Amount</th></tr></thead>'+
     '<tbody><tr><td>200ml Box (48 bottles)</td><td>'+o.boxes+'</td><td>'+rupee(o.invRate)+'</td><td style="text-align:right">'+rupee(o.invBase)+'</td></tr></tbody></table>'+
-    '<div class="tot"><div>Taxable value: '+rupee(o.invBase)+'</div><div>CGST 2.5%: '+rupee(cgst)+'</div><div>SGST 2.5%: '+rupee(cgst)+'</div><div class="g">Total: '+rupee(o.invTotal)+'</div><div style="margin-top:4px">'+(o.paid?"PAID":"UNPAID")+'</div></div>'+
+    '<div class="tot"><div>Taxable value: '+rupee(o.invBase)+'</div><div>CGST '+half+'%: '+rupee(cgst)+'</div><div>SGST '+half+'%: '+rupee(cgst)+'</div><div class="g">Total: '+rupee(o.invTotal)+'</div><div style="margin-top:4px">'+(o.paid?"PAID":"UNPAID")+'</div></div>'+
     '<div class="bank">Bank: '+BIZ.bank+' &#183; A/C: '+BIZ.acc+' &#183; IFSC: '+BIZ.ifsc+' &#183; UPI: '+BIZ.email.split("@")[0]+'@paytm</div>'+
     '<div class="sign">For '+BIZ.name+'<br><br><b>'+BIZ.signatory+'</b><br>Authorized Signatory</div>'+
     '<div class="foot">Experience Pure Wellness with Every Sip</div></body></html>';
 }
-function savePdf(o){var h=invoiceHtml(o);if(window.AndroidApp&&AndroidApp.savePdf){AndroidApp.savePdf(h,esc(o.invNo));}else{var w=window.open("","_blank");if(w){w.document.write(h);w.document.close();}else{alert("Open in the app to save the PDF.");}}}
+function savePdf(o){var h=invoiceHtml(o);if(window.AndroidApp&&AndroidApp.savePdf){AndroidApp.savePdf(h,esc(o.invNo));}else{var w=window.open("","_blank");if(w){w.document.write(h);w.document.close();}else{alert("Open in the app to save.");}}}
 
 var first=true, orders=[], customers={};
 db.collection("customers").onSnapshot(function(s){customers={};s.docs.forEach(function(d){customers[d.id]=d.data();});render();},function(){});
 function pill(o){
   var st=o.status==="New"?'<span class="pill p-new">NEW</span>':o.status==="Sent"?'<span class="pill p-sent">SENT</span>':o.status==="Delivered"?'<span class="pill p-done">DELIVERED</span>':'';
   var iv=o.invoiceSent?'<span class="pill p-inv">INVOICED</span>':'';
-  var pd=o.paid?'<span class="pill p-paid">PAID</span>':'<span class="pill p-unpaid">UNPAID</span>';
+  var pd=o.paid?'<span class="pill p-paid">PAID</span>':(o.customerPaid?'<span class="pill p-claim">CLAIMED</span>':'<span class="pill p-unpaid">UNPAID</span>');
   return st+' '+iv+' '+pd;
 }
 function render(){
@@ -124,8 +125,9 @@ function render(){
     var b="";
     if(o.status==="New")b+='<button class="sm b-blue" onclick="setStatus(\''+o.id+'\',\'Sent\')">Sent</button>';
     else if(o.status==="Sent")b+='<button class="sm b-green" onclick="setStatus(\''+o.id+'\',\'Delivered\')">Delivered</button>';
-    if(!o.paid)b+='<button class="sm b-out" onclick="setPaid(\''+o.id+'\',true)">Paid</button>';
-    else b+='<button class="sm b-out" onclick="setPaid(\''+o.id+'\',false)">Unpaid</button>';
+    if(o.paid)b+='<button class="sm b-green" onclick="setPaid(\''+o.id+'\',false)">Paid ✓</button>';
+    else if(o.customerPaid)b+='<button class="sm b-blue" onclick="setPaid(\''+o.id+'\',true)">Customer paid – confirm</button>';
+    else b+='<button class="sm b-out" onclick="setPaid(\''+o.id+'\',true)">Mark paid</button>';
     b+='<button class="sm b-orange" onclick="openInvoice(\''+o.id+'\')">'+(o.invoiceSent?'Invoice ✓':'Invoice')+'</button>';
     return '<div class="card"><div class="row"><div><div class="nm">'+esc(o.company)+'</div>'+
       '<div style="font-size:13px;color:var(--mute)">'+esc(o.boxes)+' box'+(o.boxes>1?'es':'')+' &#183; '+esc(o.phone)+'</div>'+
@@ -144,33 +146,61 @@ db.collection("orders").orderBy("createdAt","desc").onSnapshot(function(snap){
 },function(){$("conn").textContent="Connection problem.";});
 function closeSheet(){$("scrim").classList.remove("open");}
 $("scrim").addEventListener("click",function(e){if(e.target===$("scrim"))closeSheet();});
+function gstPctVal(){var s=$("iGstSel").value;if(s==="custom")return +($("iGstCustom").value||0);return +s;}
+function onGstChange(boxes){$("iCustomWrap").style.display=($("iGstSel").value==="custom")?"block":"none";calcInv(boxes);}
+function calcInv(boxes){
+  var total=+($("iTotal").value||0);var pct=gstPctVal();var frac=pct/100;
+  var boxPrice=frac>=0&&boxes>0?Math.round((total/(1+frac))/boxes):0;
+  var base=boxPrice*boxes;var gst=Math.round(base*frac*100)/100;var grand=Math.round((base+gst)*100)/100;
+  $("iBox").textContent=rupee(boxPrice);$("iBase").textContent=rupee(base);$("iGstv").textContent="GST "+pct+"%: "+rupee(gst);$("iGrand").textContent=rupee(grand);
+  return {boxPrice:boxPrice,base:base,gst:gst,grand:grand,pct:pct};
+}
 function openInvoice(id){
   var o=null;for(var i=0;i<orders.length;i++){if(orders[i].id===id){o=orders[i];break;}}if(!o)return;
-  var c=customers[phoneKey(o.phone)]||{};
-  var h='<h3>Invoice — '+esc(o.company)+'</h3><div style="font-size:12px;color:var(--mute)">Saved once, reused next time.</div>'+
+  var c=customers[phoneKey(o.phone)]||{};var pct=c.gstPct||5;var preset=(pct==5||pct==9||pct==18)?String(pct):"custom";
+  var prefillTotal=c.rate?Math.round(c.rate*o.boxes*(1+pct/100)):"";
+  var opts=['5','9','18'].map(function(p){return '<option value="'+p+'" '+(preset===p?'selected':'')+'>'+p+'%</option>';}).join("")+'<option value="custom" '+(preset==="custom"?'selected':'')+'>Custom</option>';
+  var h='<h3>Invoice — '+esc(o.company)+'</h3><div style="font-size:12px;color:var(--mute)">Details saved once, reused next time.</div>'+
     '<label>Company name</label><input id="iName" value="'+esc(c.company||o.company||"")+'">'+
     '<label>Address</label><input id="iAddr" value="'+esc(c.addr||"")+'" placeholder="Billing address">'+
     '<label>Customer GSTIN (optional)</label><input id="iGst" value="'+esc(c.gstin||"")+'" placeholder="GSTIN">'+
-    '<label>Rate per box (₹, before GST)</label><input id="iRate" type="number" value="'+esc(c.rate||"")+'" placeholder="e.g. 384" oninput="calcInv('+o.boxes+')">'+
-    '<div class="totbox"><div class="l"><span>'+o.boxes+' box'+(o.boxes>1?'es':'')+' × rate</span><span id="iBase">₹0</span></div>'+
-    '<div class="l"><span>GST 5%</span><span id="iGstv">₹0</span></div><div class="l big"><span>Total</span><span id="iTot">₹0</span></div></div>'+
-    '<button class="save" onclick="sendInvoice(\''+id+'\')">Save customer &amp; send invoice</button>'+
+    '<label>GST rate</label><select id="iGstSel" onchange="onGstChange('+o.boxes+')">'+opts+'</select>'+
+    '<div id="iCustomWrap" style="display:'+(preset==="custom"?"block":"none")+'"><label>Custom GST %</label><input id="iGstCustom" type="number" value="'+(preset==="custom"?pct:"")+'" oninput="calcInv('+o.boxes+')"></div>'+
+    '<label>Total amount (₹, incl. GST)</label><input id="iTotal" type="number" value="'+prefillTotal+'" placeholder="Enter total you will charge" oninput="calcInv('+o.boxes+')">'+
+    '<div class="totbox">'+
+      '<div class="l"><span>'+o.boxes+' box'+(o.boxes>1?'es':'')+' — price/box</span><span id="iBox">₹0</span></div>'+
+      '<div class="l"><span>Taxable value</span><span id="iBase">₹0</span></div>'+
+      '<div class="l"><span id="iGstv">GST 5%: ₹0</span><span></span></div>'+
+      '<div class="l big"><span>Total</span><span id="iGrand">₹0</span></div>'+
+    '</div>'+
+    '<button class="save" onclick="previewInvoice(\''+id+'\')">Preview invoice</button>'+
     '<button class="cancel" onclick="closeSheet()">Close</button>';
   $("sheet").innerHTML=h;$("scrim").classList.add("open");calcInv(o.boxes);
 }
-function calcInv(boxes){var r=+($("iRate").value||0);var base=boxes*r;var gst=Math.round(base*0.05*100)/100;var tot=Math.round((base+gst)*100)/100;$("iBase").textContent=rupee(base);$("iGstv").textContent=rupee(gst);$("iTot").textContent=rupee(tot);return{base:base,gst:gst,tot:tot};}
-function sendInvoice(id){
-  var o=null;for(var i=0;i<orders.length;i++){if(orders[i].id===id){o=orders[i];break;}}if(!o)return;
-  var name=$("iName").value.trim(),addr=$("iAddr").value.trim(),gstin=$("iGst").value.trim(),rate=+($("iRate").value||0);
-  if(!rate){alert("Please enter the rate per box.");return;}
-  var t=calcInv(o.boxes);var invNo="INV-"+String(id).slice(-5).toUpperCase();
-  var invDate=new Date().toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"});
-  db.collection("customers").doc(phoneKey(o.phone)).set({company:name,phone:o.phone,addr:addr,gstin:gstin,rate:rate,updatedAt:Date.now()}).catch(function(){});
-  db.collection("orders").doc(id).update({invoiceSent:true,invNo:invNo,invDate:invDate,invCompany:name,invAddr:addr,invGstin:gstin,invRate:rate,invBase:t.base,invGst:t.gst,invTotal:t.tot,invoiceSentAt:Date.now()})
-    .then(function(){
-      var merged=o;merged.invNo=invNo;merged.invDate=invDate;merged.invCompany=name;merged.invAddr=addr;merged.invGstin=gstin;merged.invRate=rate;merged.invBase=t.base;merged.invGst=t.gst;merged.invTotal=t.tot;
-      closeSheet();savePdf(merged);
-    }).catch(function(){alert("Could not send invoice. Check internet.");});
+function buildInv(id){
+  var o=null;for(var i=0;i<orders.length;i++){if(orders[i].id===id){o=orders[i];break;}}if(!o)return null;
+  var t=calcInv(o.boxes);
+  if(!(+($("iTotal").value||0))){alert("Please enter the total amount.");return null;}
+  var m={};for(var k in o)m[k]=o[k];
+  m.invCompany=$("iName").value.trim();m.invAddr=$("iAddr").value.trim();m.invGstin=$("iGst").value.trim();
+  m.invRate=t.boxPrice;m.invBase=t.base;m.invGst=t.gst;m.invTotal=t.grand;m.invGstPct=t.pct;
+  m.invNo="INV-"+String(id).slice(-5).toUpperCase();
+  m.invDate=new Date().toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"});
+  return m;
+}
+function previewInvoice(id){
+  var m=buildInv(id);if(!m)return;window._pend=m;
+  $("sheet").innerHTML='<h3>Preview invoice</h3><div style="font-size:12px;color:var(--mute);margin-bottom:8px">Check it, then send to the customer.</div>'+
+    '<iframe id="pv" style="width:100%;height:58vh;border:1px solid var(--line);border-radius:10px;background:#fff"></iframe>'+
+    '<button class="save" style="background:var(--green)" onclick="confirmSend(\''+id+'\')">Send invoice to customer</button>'+
+    '<button class="cancel" onclick="openInvoice(\''+id+'\')">Edit</button>';
+  try{var d=$("pv").contentWindow.document;d.open();d.write(invoiceHtml(m));d.close();}catch(e){$("pv").outerHTML='<div class="card" style="font-size:13px">Preview unavailable, but the invoice will send correctly.</div>';}
+}
+function confirmSend(id){
+  var m=window._pend;if(!m){alert("Please preview again.");return;}
+  db.collection("customers").doc(phoneKey(m.phone)).set({company:m.invCompany,phone:m.phone,addr:m.invAddr,gstin:m.invGstin,rate:m.invRate,gstPct:m.invGstPct,updatedAt:Date.now()}).catch(function(){});
+  db.collection("orders").doc(id).update({invoiceSent:true,invNo:m.invNo,invDate:m.invDate,invCompany:m.invCompany,invAddr:m.invAddr,invGstin:m.invGstin,invRate:m.invRate,invBase:m.invBase,invGst:m.invGst,invTotal:m.invTotal,invGstPct:m.invGstPct,invoiceSentAt:Date.now()})
+    .then(function(){closeSheet();}).catch(function(){alert("Could not send. Check internet.");});
 }
 </script>
 </body></html>
