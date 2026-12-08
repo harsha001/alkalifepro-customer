@@ -37,6 +37,15 @@ public class OrderWorker extends Worker {
         this.ctx = context;
     }
 
+    // A one-time check scheduled 5 minutes out; each run re-schedules the next.
+    public static androidx.work.OneTimeWorkRequest next() {
+        return new androidx.work.OneTimeWorkRequest.Builder(OrderWorker.class)
+            .setInitialDelay(5, java.util.concurrent.TimeUnit.MINUTES)
+            .setConstraints(new androidx.work.Constraints.Builder()
+                .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED).build())
+            .build();
+    }
+
     @NonNull
     @Override
     public Result doWork() {
@@ -54,6 +63,11 @@ public class OrderWorker extends Worker {
                 scan("orders", "invoiceSentAt", "Invoice received", 5);
             }
             if (first) prefs().edit().putBoolean("seeded", true).apply();
+        } catch (Throwable ignored) {}
+        // chain the next check (~5 min later)
+        try {
+            androidx.work.WorkManager.getInstance(ctx)
+                .enqueueUniqueWork("alk_order_checks", androidx.work.ExistingWorkPolicy.REPLACE, next());
         } catch (Throwable ignored) {}
         return Result.success();
     }

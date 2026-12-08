@@ -75,14 +75,9 @@ public class MainActivity extends Activity {
 
     private void scheduleOrderChecks() {
         try {
-            androidx.work.PeriodicWorkRequest req =
-                new androidx.work.PeriodicWorkRequest.Builder(OrderWorker.class, 15, java.util.concurrent.TimeUnit.MINUTES)
-                    .setConstraints(new androidx.work.Constraints.Builder()
-                        .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED).build())
-                    .build();
             androidx.work.WorkManager.getInstance(getApplicationContext())
-                .enqueueUniquePeriodicWork("alk_order_checks",
-                    androidx.work.ExistingPeriodicWorkPolicy.UPDATE, req);
+                .enqueueUniqueWork("alk_order_checks",
+                    androidx.work.ExistingWorkPolicy.KEEP, OrderWorker.next());
         } catch (Throwable ignored) {}
     }
 
