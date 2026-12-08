@@ -34,6 +34,7 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 String u = request.getUrl().toString();
                 if (u.startsWith("tel:")) { openDial(u); return true; }
+                if (u.startsWith("upi:")) { openUpi(u); return true; }
                 return false;
             }
         });
@@ -48,6 +49,23 @@ public class MainActivity extends Activity {
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(i);
         } catch (Exception ignored) {}
+    }
+
+    private void openUpi(String url) {
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            Intent chooser = Intent.createChooser(i, "Pay with");
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(chooser);
+        } catch (Exception e) {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    android.widget.Toast.makeText(MainActivity.this,
+                        "No UPI app found. Install GPay, PhonePe or Paytm.",
+                        android.widget.Toast.LENGTH_LONG).show();
+                }
+            });
+        }
     }
 
     public class Bridge {
@@ -76,6 +94,13 @@ public class MainActivity extends Activity {
         public void dial(final String number) {
             runOnUiThread(new Runnable() {
                 public void run() { openDial("tel:" + number); }
+            });
+        }
+
+        @JavascriptInterface
+        public void pay(final String upiUrl) {
+            runOnUiThread(new Runnable() {
+                public void run() { openUpi(upiUrl); }
             });
         }
     }
