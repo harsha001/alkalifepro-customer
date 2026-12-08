@@ -70,7 +70,20 @@ public class MainActivity extends Activity {
         String html = readAsset("index.html");
         web.loadDataWithBaseURL("https://alkalife-pro.web.app/", html, "text/html", "utf-8", null);
         requestNotifPermission();
-        startNotifyService();
+        scheduleOrderChecks();
+    }
+
+    private void scheduleOrderChecks() {
+        try {
+            androidx.work.PeriodicWorkRequest req =
+                new androidx.work.PeriodicWorkRequest.Builder(OrderWorker.class, 15, java.util.concurrent.TimeUnit.MINUTES)
+                    .setConstraints(new androidx.work.Constraints.Builder()
+                        .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED).build())
+                    .build();
+            androidx.work.WorkManager.getInstance(getApplicationContext())
+                .enqueueUniquePeriodicWork("alk_order_checks",
+                    androidx.work.ExistingPeriodicWorkPolicy.UPDATE, req);
+        } catch (Throwable ignored) {}
     }
 
     private void requestNotifPermission() {
@@ -81,13 +94,6 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void startNotifyService() {
-        try {
-            Intent i = new Intent(this, NotifyService.class);
-            if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
-            else startService(i);
-        } catch (Throwable ignored) {}
-    }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {

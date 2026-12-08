@@ -4,14 +4,14 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
-import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
-import android.os.Handler;
-import android.os.IBinder;
-import android.os.Looper;
+
+import androidx.annotation.NonNull;
+import androidx.work.Worker;
+import androidx.work.WorkerParameters;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -22,79 +22,60 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 
-public class NotifyService extends Service {
+public class OrderWorker extends Worker {
     static final String API_KEY = "AIzaSyA6NcX9JIdzbZ03UGWjt0r-t1Ha4sGpurY";
     static final String PROJECT = "alkalife-pro";
     static final String CH_ALERT = "alk_alerts";
-    static final String CH_SVC = "alk_service";
-    static final long POLL_MS = 60000; // 60s
     static final String RUN_URL =
         "https://firestore.googleapis.com/v1/projects/" + PROJECT +
         "/databases/(default)/documents:runQuery?key=" + API_KEY;
 
-    Handler handler;
-    Runnable tick;
-    boolean seeded = false;
+    private final Context ctx;
 
-    @Override public IBinder onBind(Intent i) { return null; }
+    public OrderWorker(@NonNull Context context, @NonNull WorkerParameters params) {
+        super(context, params);
+        this.ctx = context;
+    }
 
-    @Override public void onCreate() {
-        super.onCreate();
-        createChannels();
-        startForeground(1, buildPersistent());
-        handler = new Handler(Looper.getMainLooper());
-        tick = new Runnable() {
-            @Override public void run() {
-                new Thread(new Runnable() { public void run() { try { poll(); } catch (Throwable ignored) {} } }).start();
-                handler.postDelayed(tick, POLL_MS);
+    @NonNull
+    @Override
+    public Result doWork() {
+        try {
+            createChannel();
+            String flavor = BuildConfig.FLAVOR;
+            boolean first = !prefs().getBoolean("seeded", false);
+            if ("owner".equals(flavor)) {
+                scan("orders", "createdAt", "New order", 1);
+                scan("orders", "claimedAt", "Payment reported", 2);
+                scan("supplierOrders", "acceptedAt", "Supplier accepted", 3);
+            } else if ("supplier".equals(flavor)) {
+                scan("supplierOrders", "sentAt", "New order from ALKALIFE PRO", 4);
+            } else {
+                scan("orders", "invoiceSentAt", "Invoice received", 5);
             }
-        };
-        handler.postDelayed(tick, 3000);
+            if (first) prefs().edit().putBoolean("seeded", true).apply();
+        } catch (Throwable ignored) {}
+        return Result.success();
     }
 
-    @Override public int onStartCommand(Intent intent, int flags, int startId) {
-        return START_STICKY;
-    }
-
-    @Override public void onDestroy() {
-        if (handler != null && tick != null) handler.removeCallbacks(tick);
-        super.onDestroy();
-    }
-
-    void createChannels() {
+    void createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
-            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
             NotificationChannel alert = new NotificationChannel(CH_ALERT, "Order alerts", NotificationManager.IMPORTANCE_HIGH);
             alert.enableVibration(true);
             alert.setVibrationPattern(new long[]{0, 300, 150, 300});
             nm.createNotificationChannel(alert);
-            NotificationChannel svc = new NotificationChannel(CH_SVC, "Background service", NotificationManager.IMPORTANCE_MIN);
-            svc.setShowBadge(false);
-            nm.createNotificationChannel(svc);
         }
     }
 
-    Notification buildPersistent() {
-        Intent i = new Intent(this, MainActivity.class);
-        PendingIntent pi = PendingIntent.getActivity(this, 0, i,
-            PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0));
-        Notification.Builder b = (Build.VERSION.SDK_INT >= 26)
-            ? new Notification.Builder(this, CH_SVC) : new Notification.Builder(this);
-        return b.setContentTitle("ALKALIFE PRO")
-                .setContentText("Watching for new orders")
-                .setSmallIcon(R.mipmap.ic_launcher)
-                .setContentIntent(pi)
-                .setOngoing(true)
-                .build();
-    }
-
     void notify(String title, String text, int id) {
-        Intent i = new Intent(this, MainActivity.class);
+        Intent i = new Intent(ctx, MainActivity.class);
         i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        PendingIntent pi = PendingIntent.getActivity(this, id, i,
+        PendingIntent pi = PendingIntent.getActivity(ctx, id, i,
             PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0));
         Notification.Builder b = (Build.VERSION.SDK_INT >= 26)
-            ? new Notification.Builder(this, CH_ALERT) : new Notification.Builder(this).setPriority(Notification.PRIORITY_HIGH);
+            ? new Notification.Builder(ctx, CH_ALERT)
+            : new Notification.Builder(ctx).setPriority(Notification.PRIORITY_HIGH);
         Notification n = b.setContentTitle(title)
                 .setContentText(text)
                 .setSmallIcon(R.mipmap.ic_launcher)
@@ -102,33 +83,17 @@ public class NotifyService extends Service {
                 .setContentIntent(pi)
                 .setStyle(new Notification.BigTextStyle().bigText(text))
                 .build();
-        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         nm.notify(id, n);
     }
 
-    SharedPreferences prefs() { return getSharedPreferences("alk_notify", MODE_PRIVATE); }
-
-    void poll() throws Exception {
-        String flavor = BuildConfig.FLAVOR;
-        boolean first = !prefs().getBoolean("seeded", false);
-        if ("owner".equals(flavor)) {
-            scan("orders", "createdAt", first, "New order", 1);
-            scan("orders", "claimedAt", first, "Payment reported", 2);
-            scan("supplierOrders", "acceptedAt", first, "Supplier accepted", 3);
-        } else if ("supplier".equals(flavor)) {
-            scan("supplierOrders", "sentAt", first, "New order from ALKALIFE PRO", 4);
-        } else {
-            scan("orders", "invoiceSentAt", first, "Invoice received", 5);
-        }
-        if (first) prefs().edit().putBoolean("seeded", true).apply();
-    }
+    SharedPreferences prefs() { return ctx.getSharedPreferences("alk_notify", Context.MODE_PRIVATE); }
 
     // kind: 1 new order,2 paid,3 supplier accepted,4 supplier new,5 invoice
-    void scan(String collection, String tsField, boolean first, String title, int kind) {
+    void scan(String collection, String tsField, String title, int kind) {
         String key = "ls_" + collection + "_" + tsField;
         double last = Double.longBitsToDouble(prefs().getLong(key, Double.doubleToLongBits(0)));
-        if (first || last <= 0) {
-            // seed to now so we don't notify for historical records
+        if (last <= 0) {
             double now = (double) System.currentTimeMillis();
             prefs().edit().putLong(key, Double.doubleToLongBits(now)).apply();
             return;
@@ -147,12 +112,10 @@ public class NotifyService extends Service {
                 double ts = num(f, tsField);
                 if (ts > maxTs) maxTs = ts;
                 if (kind == 5) {
-                    // customer: only notify for my own orders
                     String ph = str(f, "phone");
                     if (myId == null || myId.length() == 0 || !myId.equals(ph)) continue;
                 }
-                String body = bodyFor(kind, f);
-                notify(title, body, (int) (System.currentTimeMillis() % 100000) + i);
+                notify(title, bodyFor(kind, f), (int) (System.currentTimeMillis() % 100000) + i);
             }
             if (maxTs > last) prefs().edit().putLong(key, Double.doubleToLongBits(maxTs)).apply();
         } catch (Throwable ignored) {}
