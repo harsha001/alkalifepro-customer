@@ -72,7 +72,7 @@ input:focus,select:focus{outline:2px solid var(--blue);border-color:var(--blue)}
       <option value="50">50 boxes</option>
       <option value="custom">Custom</option>
     </select>
-    <div id="qtyCustomWrap" style="display:none"><label>Enter number of boxes</label><input id="qtyCustom" type="number" min="1" placeholder="e.g. 15" oninput="qtyChange()"></div>
+    <div id="qtyCustomWrap" style="display:none"><label>Enter number of boxes (min 10)</label><input id="qtyCustom" type="number" min="10" placeholder="e.g. 15 (minimum 10)" oninput="qtyChange()"></div>
   </div>
   <div class="card">
     <label>Company name</label><input id="name" placeholder="Company name">
@@ -141,18 +141,19 @@ function savePdf(o){var h=invoiceHtml(o);if(window.AndroidApp&&AndroidApp.savePd
 
 function dialOwner(){dial("7330922689");}
 var qty=0, mine=[], firstMine=true, seenInv={};
-try{var old=JSON.parse(localStorage.getItem("alk")||"{}");if(old.name)$("name").value=old.name;if(old.phone)$("phone").value=old.phone;}catch(e){}
+try{var old=JSON.parse(localStorage.getItem("alk")||"{}");if(old.name)$("name").value=old.name;if(old.phone)$("phone").value=old.phone;if(old.lastQty)applyDefaultQty(old.lastQty);}catch(e){}
 try{seenInv=JSON.parse(localStorage.getItem("alk_seen")||"{}");}catch(e){}
 function qtyChange(){var v=$("qtySel").value;if(v==="custom"){$("qtyCustomWrap").style.display="block";qty=Math.max(0,+($("qtyCustom").value||0));}else{$("qtyCustomWrap").style.display="none";qty=+v;}}
+function applyDefaultQty(q){q=+q||0;if([10,20,30,40,50].indexOf(q)>=0){$("qtySel").value=String(q);}else if(q>=10){$("qtySel").value="custom";$("qtyCustom").value=q;}else{$("qtySel").value="10";}qtyChange();}
 qtyChange();
 $("btn").onclick=function(){
-  if(!qty){alert("Please add at least one box.");return;}
+  if(qty<10){alert("Minimum order quantity is 10 boxes.");return;}
   var name=$("name").value.trim(),phone=$("phone").value.trim();
   if(!name){alert("Please enter your company name.");return;}
   if(!/^[0-9]{10}$/.test(phone)){alert("Please enter a valid 10-digit phone number.");return;}
   $("btn").disabled=true;$("btn").textContent="Sending...";
   db.collection("orders").add({company:name,phone:phone,boxes:qty,item:"200ml Box (48 bottles)",status:"New",paid:false,customerPaid:false,invoiceSent:false,createdAt:Date.now()})
-   .then(function(){try{localStorage.setItem("alk",JSON.stringify({name:name,phone:phone}));}catch(e){}var o=$("ok");o.innerHTML="✓ Order placed! ALKALIFE PRO has been notified.";o.classList.add("show");$("qtySel").value="10";qtyChange();$("btn").disabled=false;$("btn").textContent="Place order";watchMine();})
+   .then(function(){try{localStorage.setItem("alk",JSON.stringify({name:name,phone:phone,lastQty:qty}));}catch(e){}var o=$("ok");o.innerHTML="✓ Order placed! ALKALIFE PRO has been notified.";o.classList.add("show");applyDefaultQty(qty);$("btn").disabled=false;$("btn").textContent="Place order";watchMine();})
    .catch(function(){alert("Could not send. Check internet.");$("btn").disabled=false;$("btn").textContent="Place order";});
 };
 function renderMine(){
