@@ -172,7 +172,7 @@ function render(){
     if(o.status==="New")b+='<button class="sm b-blue" onclick="setStatus(\''+o.id+'\',\'Sent\')">Sent</button>';
     else if(o.status==="Sent")b+='<button class="sm b-green" onclick="setStatus(\''+o.id+'\',\'Delivered\')">Delivered</button>';
     if(o.payProof)b+='<button class="sm b-violet" onclick="viewProof(\''+o.id+'\')">📷 Screenshot</button>';
-    if(o.paid)b+='<button class="sm b-green" onclick="setPaid(\''+o.id+'\',false)">Paid ✓</button>';
+    if(o.paid)b+='<button class="sm b-green" onclick="unmarkPaid(\''+o.id+'\')">Paid ✓</button>';
     else if(o.customerPaid)b+='<button class="sm b-blue" onclick="setPaid(\''+o.id+'\',true)">Customer paid – confirm</button>';
     else b+='<button class="sm b-out" onclick="setPaid(\''+o.id+'\',true)">Mark paid</button>';
     b+='<button class="sm b-orange" onclick="openInvoice(\''+o.id+'\')">'+(o.invoiceSent?'Invoice ✓':'Invoice')+'</button>';
@@ -189,6 +189,7 @@ function render(){
 }
 function setStatus(id,s){db.collection("orders").doc(id).update({status:s}).catch(function(){alert("Update failed.");});}
 function setPaid(id,v){var u={paid:v};if(v)u.paidAt=Date.now();db.collection("orders").doc(id).update(u).catch(function(){alert("Update failed.");});}
+function unmarkPaid(id){if(confirm("Mark this order as UNPAID again?")){setPaid(id,false);}}
 function cleanupProofs(){
   var cutoff=Date.now()-180*24*60*60*1000;
   orders.forEach(function(o){
