@@ -141,7 +141,8 @@ function savePdf(o){var h=invoiceHtml(o);if(window.AndroidApp&&AndroidApp.savePd
 
 function dialOwner(){dial("7330922689");}
 var qty=0, mine=[], firstMine=true, seenInv={};
-try{var old=JSON.parse(localStorage.getItem("alk")||"{}");if(old.name)$("name").value=old.name;if(old.phone)$("phone").value=old.phone;if(old.lastQty)applyDefaultQty(old.lastQty);}catch(e){}
+function setMyId(p){try{if(window.AndroidApp&&AndroidApp.setMyId)AndroidApp.setMyId(p||"");}catch(e){}}
+try{var old=JSON.parse(localStorage.getItem("alk")||"{}");if(old.name)$("name").value=old.name;if(old.phone){$("phone").value=old.phone;setMyId(old.phone);}if(old.lastQty)applyDefaultQty(old.lastQty);}catch(e){}
 try{seenInv=JSON.parse(localStorage.getItem("alk_seen")||"{}");}catch(e){}
 function qtyChange(){var v=$("qtySel").value;if(v==="custom"){$("qtyCustomWrap").style.display="block";qty=Math.max(0,+($("qtyCustom").value||0));}else{$("qtyCustomWrap").style.display="none";qty=+v;}}
 function applyDefaultQty(q){q=+q||0;if([10,20,30,40,50].indexOf(q)>=0){$("qtySel").value=String(q);}else if(q>=10){$("qtySel").value="custom";$("qtyCustom").value=q;}else{$("qtySel").value="10";}qtyChange();}
@@ -154,7 +155,7 @@ $("btn").onclick=function(){
   if(!/^[0-9]{10}$/.test(phone)){orderMsg("Please enter a valid 10-digit phone number.",true);return;}
   $("btn").disabled=true;$("btn").textContent="Sending...";
   db.collection("orders").add({company:name,phone:phone,boxes:qty,item:"200ml Box (48 bottles)",status:"New",paid:false,customerPaid:false,invoiceSent:false,createdAt:Date.now()})
-   .then(function(){try{localStorage.setItem("alk",JSON.stringify({name:name,phone:phone,lastQty:qty}));}catch(e){}var o=$("ok");o.classList.remove("err");o.innerHTML="✓ Order placed! ALKALIFE PRO has been notified.";o.classList.add("show");applyDefaultQty(qty);$("btn").disabled=false;$("btn").textContent="Place order";watchMine();})
+   .then(function(){try{localStorage.setItem("alk",JSON.stringify({name:name,phone:phone,lastQty:qty}));}catch(e){}setMyId(phone);var o=$("ok");o.classList.remove("err");o.innerHTML="✓ Order placed! ALKALIFE PRO has been notified.";o.classList.add("show");applyDefaultQty(qty);$("btn").disabled=false;$("btn").textContent="Place order";watchMine();})
    .catch(function(){orderMsg("Could not send your order. Check your internet connection and try again.",true);$("btn").disabled=false;$("btn").textContent="Place order";});
 };
 function renderMine(){

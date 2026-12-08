@@ -3,7 +3,9 @@ package com.alkalifepro.app;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
@@ -67,6 +69,24 @@ public class MainActivity extends Activity {
         setContentView(web);
         String html = readAsset("index.html");
         web.loadDataWithBaseURL("https://alkalife-pro.web.app/", html, "text/html", "utf-8", null);
+        requestNotifPermission();
+        startNotifyService();
+    }
+
+    private void requestNotifPermission() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            if (checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+                try { requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 20002); } catch (Exception ignored) {}
+            }
+        }
+    }
+
+    private void startNotifyService() {
+        try {
+            Intent i = new Intent(this, NotifyService.class);
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
+            else startService(i);
+        } catch (Throwable ignored) {}
     }
 
     @Override
@@ -152,6 +172,11 @@ public class MainActivity extends Activity {
             runOnUiThread(new Runnable() {
                 public void run() { openDial("tel:" + number); }
             });
+        }
+
+        @JavascriptInterface
+        public void setMyId(final String phone) {
+            try { getSharedPreferences("alk_notify", MODE_PRIVATE).edit().putString("myId", phone == null ? "" : phone).apply(); } catch (Exception ignored) {}
         }
 
         @JavascriptInterface

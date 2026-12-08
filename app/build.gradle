@@ -7,6 +7,8 @@ android {
     namespace 'com.alkalifepro.app'
     compileSdk 34
 
+    buildFeatures { buildConfig true }
+
     signingConfigs {
         release {
             if (ksValid) {
