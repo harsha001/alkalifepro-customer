@@ -201,9 +201,9 @@ function processProof(file,cb){
     var img=new Image();
     img.onload=function(){
       function render(mx,q){var w=img.width,h=img.height;if(w>mx||h>mx){if(w>=h){h=Math.round(h*mx/w);w=mx;}else{w=Math.round(w*mx/h);h=mx;}}var c=document.createElement("canvas");c.width=w;c.height=h;c.getContext("2d").drawImage(img,0,0,w,h);return c.toDataURL("image/jpeg",q);}
-      var st=[[1200,0.6],[1000,0.5],[800,0.45],[640,0.4]],out="";
-      for(var i=0;i<st.length;i++){out=render(st[i][0],st[i][1]);if(out.length<=600000)break;}
-      cb(out.length<=820000?out:"");
+      var st=[[900,0.5],[760,0.45],[640,0.42],[520,0.4]],out="";
+      for(var i=0;i<st.length;i++){out=render(st[i][0],st[i][1]);if(out.length<=220000)break;}
+      cb(out.length<=420000?out:"");
     };
     img.onerror=function(){cb("");};img.src=fr.result;
   };

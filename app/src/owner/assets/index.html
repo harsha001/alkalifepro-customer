@@ -153,7 +153,17 @@ function render(){
   }).join("");
 }
 function setStatus(id,s){db.collection("orders").doc(id).update({status:s}).catch(function(){alert("Update failed.");});}
-function setPaid(id,v){db.collection("orders").doc(id).update({paid:v}).catch(function(){alert("Update failed.");});}
+function setPaid(id,v){var u={paid:v};if(v)u.paidAt=Date.now();db.collection("orders").doc(id).update(u).catch(function(){alert("Update failed.");});}
+function cleanupProofs(){
+  var cutoff=Date.now()-180*24*60*60*1000;
+  orders.forEach(function(o){
+    if(!o.payProof)return;
+    var when=o.paidAt||o.claimedAt||0;
+    if(when&&when<cutoff){
+      db.collection("orders").doc(o.id).update({payProof:firebase.firestore.FieldValue.delete()}).catch(function(){});
+    }
+  });
+}
 function viewProof(id){var o=null;for(var i=0;i<orders.length;i++){if(orders[i].id===id){o=orders[i];break;}}if(!o||!o.payProof){alert("No screenshot uploaded.");return;}
   $("sheet").innerHTML='<h3>Payment screenshot</h3><div style="font-size:12px;color:var(--mute);margin-bottom:8px">'+esc(o.company)+' &#183; '+(o.invoiceSent?rupee(o.invTotal):"")+'</div>'+
     '<img src="'+o.payProof+'" style="width:100%;border-radius:10px;border:1px solid var(--line)">'+
@@ -165,7 +175,7 @@ function alertNew(){var b=$("banner");b.classList.add("show");try{if(navigator.v
 db.collection("orders").orderBy("createdAt","desc").onSnapshot(function(snap){
   $("conn").style.display="none";
   if(!first){snap.docChanges().forEach(function(ch){if(ch.type==="added"&&!ch.doc.metadata.hasPendingWrites){alertNew();}});}
-  orders=snap.docs.map(function(d){var x=d.data();x.id=d.id;return x;});first=false;render();
+  orders=snap.docs.map(function(d){var x=d.data();x.id=d.id;return x;});first=false;render();cleanupProofs();
 },function(){$("conn").textContent="Connection problem.";});
 function closeSheet(){$("scrim").classList.remove("open");}
 $("scrim").addEventListener("click",function(e){if(e.target===$("scrim"))closeSheet();});
