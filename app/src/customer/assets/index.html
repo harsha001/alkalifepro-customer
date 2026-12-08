@@ -30,7 +30,7 @@ header .tag{font-size:11px;color:#DBEAFE;letter-spacing:1px;font-weight:700}
 .row{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
 .acts{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
 .sm{flex:1;min-width:76px;padding:9px;border-radius:9px;font-size:13px;font-weight:700;text-align:center}
-.b-blue{background:var(--blue);color:#fff}.b-green{background:var(--green);color:#fff}.b-out{background:#fff;border:1px solid var(--line);color:#334155}.b-orange{background:var(--orange);color:#fff}.b-violet{background:#6D28D9;color:#fff}.b-indigo{background:#1D4ED8;color:#fff}
+.b-blue{background:var(--blue);color:#fff}.b-green{background:var(--green);color:#fff}.b-out{background:#fff;border:1px solid var(--line);color:#334155}.b-orange{background:var(--orange);color:#fff}.b-violet{background:#6D28D9;color:#fff}.b-indigo{background:#1D4ED8;color:#fff}.b-dis{background:#CBD5E1;color:#fff}
 .btn{width:100%;padding:16px;border-radius:14px;color:#fff;font-size:16px;font-weight:800;background:var(--blue);box-shadow:0 6px 16px rgba(29,78,216,.35)}
 label{display:block;font-size:12px;font-weight:700;color:var(--mute);margin:10px 0 5px}
 input,select{width:100%;padding:11px;border:1px solid var(--line);border-radius:10px;font-size:15px;font-family:inherit;background:#fff}
@@ -87,6 +87,7 @@ input:focus,select:focus{outline:2px solid var(--blue);border-color:var(--blue)}
 <div class="foot">Experience Pure Wellness with Every Sip</div>
 </div>
 <div class="scrim" id="scrim"><div class="sheet" id="sheet"></div></div>
+<input type="file" accept="image/*" id="proofInput" style="display:none" onchange="onProofPicked()">
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
@@ -163,7 +164,15 @@ function renderMine(){
     var b="";
     if(o.invoiceSent)b+='<button class="sm b-violet" onclick="viewInv(\''+o.id+'\')">View invoice</button>';
     if(o.invoiceSent&&!o.paid)b+='<button class="sm b-indigo" onclick="payInv(\''+o.id+'\')">Pay '+rupee(o.invTotal)+'</button>';
-    if(o.invoiceSent&&!o.paid&&!o.customerPaid)b+='<button class="sm b-green" onclick="custPaid(\''+o.id+'\')">I&#39;ve paid</button>';
+    if(o.invoiceSent&&!o.paid&&!o.customerPaid){
+      if(proofs[o.id]){
+        b+='<button class="sm b-out" onclick="pickProof(\''+o.id+'\')">Screenshot ✓ — change</button>';
+        b+='<button class="sm b-green" onclick="custPaid(\''+o.id+'\')">I&#39;ve paid</button>';
+      }else{
+        b+='<button class="sm b-out" onclick="pickProof(\''+o.id+'\')">📎 Upload payment screenshot</button>';
+        b+='<button class="sm b-dis" disabled title="Upload the payment screenshot first">I&#39;ve paid</button>';
+      }
+    }
     var aw=(o.invoiceSent&&!o.paid&&o.customerPaid)?'<div class="await">✓ Payment reported — awaiting confirmation</div>':'';
     return '<div class="card"><div class="row"><div><div class="nm">'+esc(o.boxes)+' box'+(o.boxes>1?'es':'')+'</div><div style="font-size:12px;color:var(--mute)">'+fmt(o.createdAt)+'</div></div>'+
       '<div style="text-align:right;display:flex;flex-direction:column;gap:4px;align-items:flex-end">'+st+' '+inv+' '+pd+'</div></div>'+(b?'<div class="acts">'+b+'</div>':'')+aw+'</div>';
@@ -184,7 +193,35 @@ function viewInv(id){var o=findMine(id);if(!o)return;
 }
 function savePdfById(id){var o=findMine(id);if(o)savePdf(o);}
 function payInv(id){var o=findMine(id);if(o)upiPay(o.invTotal||0);}
-function custPaid(id){db.collection("orders").doc(id).update({customerPaid:true,claimedAt:Date.now()}).catch(function(){alert("Could not report. Check internet.");});}
+var proofs={}, proofTarget="";
+function pickProof(id){proofTarget=id;var pi=$("proofInput");pi.value="";pi.click();}
+function processProof(file,cb){
+  var fr=new FileReader();
+  fr.onload=function(){
+    var img=new Image();
+    img.onload=function(){
+      function render(mx,q){var w=img.width,h=img.height;if(w>mx||h>mx){if(w>=h){h=Math.round(h*mx/w);w=mx;}else{w=Math.round(w*mx/h);h=mx;}}var c=document.createElement("canvas");c.width=w;c.height=h;c.getContext("2d").drawImage(img,0,0,w,h);return c.toDataURL("image/jpeg",q);}
+      var st=[[1200,0.6],[1000,0.5],[800,0.45],[640,0.4]],out="";
+      for(var i=0;i<st.length;i++){out=render(st[i][0],st[i][1]);if(out.length<=600000)break;}
+      cb(out.length<=820000?out:"");
+    };
+    img.onerror=function(){cb("");};img.src=fr.result;
+  };
+  fr.onerror=function(){cb("");};fr.readAsDataURL(file);
+}
+function onProofPicked(){
+  var pi=$("proofInput");var f=pi.files&&pi.files[0];if(!f||!proofTarget)return;
+  var id=proofTarget;
+  processProof(f,function(d){
+    if(!d){alert("Couldn't use that image. Please try a smaller screenshot.");return;}
+    proofs[id]=d;renderMine();
+  });
+}
+function custPaid(id){
+  var proof=proofs[id]||"";
+  if(!proof){alert("Please upload the payment screenshot first.");return;}
+  db.collection("orders").doc(id).update({customerPaid:true,claimedAt:Date.now(),payProof:proof}).then(function(){delete proofs[id];}).catch(function(){alert("Could not report. Check internet.");});
+}
 function invoiceAlert(){var b=$("banner");b.classList.add("show");try{if(navigator.vibrate)navigator.vibrate([200,100,200]);}catch(e){}setTimeout(function(){b.classList.remove("show");},5000);}
 var unsub=null, curWatch="";
 function watchMine(){
