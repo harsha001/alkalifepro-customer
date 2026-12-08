@@ -76,7 +76,7 @@ input:focus,select:focus{outline:2px solid var(--blue);border-color:var(--blue)}
   </div>
   <div class="card">
     <label>Company name</label><input id="name" placeholder="Company name">
-    <label>Phone</label><input id="phone" type="tel" placeholder="Mobile number" onblur="watchMine()">
+    <label>Phone (10 digits)</label><input id="phone" type="tel" inputmode="numeric" maxlength="10" placeholder="10-digit mobile number" onblur="watchMine()">
     <button class="btn" style="margin-top:14px" id="btn">Place order</button>
     <div class="ok" id="ok"></div>
   </div>
@@ -138,7 +138,8 @@ qtyChange();
 $("btn").onclick=function(){
   if(!qty){alert("Please add at least one box.");return;}
   var name=$("name").value.trim(),phone=$("phone").value.trim();
-  if(!name||!phone){alert("Please fill your company name and phone.");return;}
+  if(!name){alert("Please enter your company name.");return;}
+  if(!/^[0-9]{10}$/.test(phone)){alert("Please enter a valid 10-digit phone number.");return;}
   $("btn").disabled=true;$("btn").textContent="Sending...";
   db.collection("orders").add({company:name,phone:phone,boxes:qty,item:"200ml Box (48 bottles)",status:"New",paid:false,customerPaid:false,invoiceSent:false,createdAt:Date.now()})
    .then(function(){try{localStorage.setItem("alk",JSON.stringify({name:name,phone:phone}));}catch(e){}var o=$("ok");o.innerHTML="✓ Order placed! ALKALIFE PRO has been notified.";o.classList.add("show");$("qtySel").value="10";qtyChange();$("btn").disabled=false;$("btn").textContent="Place order";watchMine();})

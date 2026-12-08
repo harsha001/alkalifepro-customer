@@ -114,8 +114,9 @@ function invoiceHtml(o){
 }
 function savePdf(o){var h=invoiceHtml(o);if(window.AndroidApp&&AndroidApp.savePdf){AndroidApp.savePdf(h,esc(o.invNo));}else{var w=window.open("","_blank");if(w){w.document.write(h);w.document.close();}else{alert("Open in the app to save.");}}}
 
-var first=true, orders=[], customers={};
+var first=true, orders=[], customers={}, callDefaults={};
 db.collection("customers").onSnapshot(function(s){customers={};s.docs.forEach(function(d){customers[d.id]=d.data();});render();},function(){});
+db.collection("callDefaults").onSnapshot(function(s){callDefaults={};s.docs.forEach(function(d){callDefaults[d.id]=d.data();});},function(){});
 function pill(o){
   var st=o.status==="New"?'<span class="pill p-new">NEW</span>':o.status==="Sent"?'<span class="pill p-sent">SENT</span>':o.status==="Delivered"?'<span class="pill p-done">DELIVERED</span>':'';
   var iv=o.invoiceSent?'<span class="pill p-inv">INVOICED</span>':'';
@@ -153,34 +154,42 @@ db.collection("orders").orderBy("createdAt","desc").onSnapshot(function(snap){
 function closeSheet(){$("scrim").classList.remove("open");}
 $("scrim").addEventListener("click",function(e){if(e.target===$("scrim"))closeSheet();});
 
-// ----- customers list -----
+// ----- customers list (grouped by company) -----
+var custList=[];
+function coKey(s){return (String(s||"").trim().toLowerCase().replace(/[^a-z0-9]+/g,"_"))||"unknown";}
+function defaultNum(key,fallback){return (callDefaults[key]&&callDefaults[key].number)||fallback||"";}
 function buildCustomers(){
   var map={};
-  orders.forEach(function(o){var k=phoneKey(o.phone);if(!map[k]){map[k]={key:k,phone:o.phone,company:o.company,count:0};}map[k].count++;});
-  for(var k in customers){var c=customers[k];if(!map[k]){map[k]={key:k,phone:c.phone,company:c.company,count:0};}if(c.company)map[k].company=c.company;}
+  orders.forEach(function(o){var k=coKey(o.company);if(!map[k]){map[k]={key:k,company:o.company||o.phone,phones:[],count:0,last:o.phone};}map[k].count++;if(o.phone&&map[k].phones.indexOf(o.phone)<0)map[k].phones.push(o.phone);});
   var arr=[];for(var k in map)arr.push(map[k]);
   arr.sort(function(a,b){return (a.company||"").localeCompare(b.company||"");});return arr;
 }
 function openCustomers(){
-  var list=buildCustomers();
-  var rows=list.map(function(c){
-    return '<div class="crow"><button class="cn" onclick="custDetail(\''+c.key+'\')"><div class="nm" style="font-size:15px">'+esc(c.company||c.phone)+'</div><div style="font-size:12px;color:var(--mute)">'+esc(c.phone)+' · '+c.count+' order'+(c.count!=1?'s':'')+'</div></button>'+
-      '<button class="sm b-green" style="flex:0 0 auto;min-width:0;padding:9px 12px" onclick="dial(\''+esc(c.phone)+'\')">📞 Call</button></div>';
+  custList=buildCustomers();
+  var rows=custList.map(function(c,i){
+    var num=defaultNum(c.key,c.last);
+    return '<div class="crow"><button class="cn" onclick="custDetail('+i+')"><div class="nm" style="font-size:15px">'+esc(c.company)+'</div><div style="font-size:12px;color:var(--mute)">'+esc(num)+' · '+c.count+' order'+(c.count!=1?'s':'')+'</div></button>'+
+      '<button class="sm b-green" style="flex:0 0 auto;min-width:0;padding:9px 12px" onclick="dialIdx('+i+')">📞 Call</button></div>';
   }).join("");
-  $("sheet").innerHTML='<h3>Customers</h3>'+(list.length?rows:'<div class="empty">No customers yet.</div>')+'<button class="cancel" onclick="closeSheet()">Close</button>';
+  $("sheet").innerHTML='<h3>Customers</h3>'+(custList.length?rows:'<div class="empty">No customers yet.</div>')+'<button class="cancel" onclick="closeSheet()">Close</button>';
   $("scrim").classList.add("open");
 }
-function custDetail(key){
-  var info=customers[key]||{};
-  var cos=orders.filter(function(o){return phoneKey(o.phone)===key;});
-  var company=info.company||(cos[0]&&cos[0].company)||key;
-  var phone=info.phone||(cos[0]&&cos[0].phone)||"";
-  var head='<h3>'+esc(company)+'</h3><div class="row" style="align-items:center"><div style="font-size:13px;color:var(--mute)">'+esc(phone)+(info.addr?'<br>'+esc(info.addr):'')+(info.gstin?'<br>GSTIN: '+esc(info.gstin):'')+'</div>'+
-    '<button class="sm b-green" style="flex:0 0 auto;min-width:0;padding:9px 12px" onclick="dial(\''+esc(phone)+'\')">📞 Call</button></div>';
+function dialIdx(i){var c=custList[i];if(c)dial(defaultNum(c.key,c.last));}
+function dialDef(){dial($("defNum").value);}
+function saveDefault(i){var c=custList[i];if(!c)return;var num=$("defNum").value.trim();if(!num){alert("Enter a number.");return;}db.collection("callDefaults").doc(c.key).set({company:c.company,number:num,updatedAt:Date.now()}).then(function(){var s=$("defSaved");if(s)s.style.display="block";}).catch(function(){alert("Could not save.");});}
+function custDetail(i){
+  var c=custList[i];if(!c)return;
+  var cos=orders.filter(function(o){return coKey(o.company)===c.key;});
+  var cur=defaultNum(c.key,c.last);
+  var numsUsed=c.phones.length>1?'<div style="font-size:12px;color:var(--mute);margin-top:4px">Numbers customers used: '+c.phones.map(esc).join(", ")+'</div>':'';
+  var head='<h3>'+esc(c.company)+'</h3>'+numsUsed+
+    '<label>Default call number (set once)</label><input id="defNum" type="tel" value="'+esc(cur)+'" placeholder="Number you will call">'+
+    '<div id="defSaved" style="display:none;font-size:12px;color:var(--green);font-weight:700;margin-top:6px">✓ Saved as default</div>'+
+    '<div class="acts"><button class="sm b-out" onclick="saveDefault('+i+')">Save default</button><button class="sm b-green" onclick="dialDef()">📞 Call</button></div>';
   var body=cos.length?cos.map(function(o){
     var inv=o.invoiceSent?' · '+rupee(o.invTotal)+(o.paid?' PAID':(o.customerPaid?' CLAIMED':' UNPAID')):'';
     var b=o.invoiceSent?'<button class="sm b-violet" style="margin-top:8px" onclick="savePdfById(\''+o.id+'\')">View invoice</button>':'';
-    return '<div class="card" style="margin-top:10px"><div class="nm" style="font-size:15px">'+esc(o.boxes)+' box'+(o.boxes>1?'es':'')+'</div><div style="font-size:12px;color:var(--mute)">'+fmt(o.createdAt)+' · '+esc(o.status)+inv+'</div>'+b+'</div>';
+    return '<div class="card" style="margin-top:10px"><div class="nm" style="font-size:15px">'+esc(o.boxes)+' box'+(o.boxes>1?'es':'')+'</div><div style="font-size:12px;color:var(--mute)">'+fmt(o.createdAt)+' · '+esc(o.phone)+' · '+esc(o.status)+inv+'</div>'+b+'</div>';
   }).join(""):'<div class="empty">No orders.</div>';
   $("sheet").innerHTML=head+'<div class="h">Deliveries &amp; invoices</div>'+body+'<button class="cancel" onclick="openCustomers()">← Back to customers</button>';
 }
