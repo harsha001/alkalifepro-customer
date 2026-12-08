@@ -30,7 +30,7 @@ header .tag{font-size:11px;color:#DBEAFE;letter-spacing:1px;font-weight:700}
 .row{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
 .acts{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
 .sm{flex:1;min-width:76px;padding:9px;border-radius:9px;font-size:13px;font-weight:700;text-align:center}
-.b-blue{background:var(--blue);color:#fff}.b-green{background:var(--green);color:#fff}.b-out{background:#fff;border:1px solid var(--line);color:#334155}.b-orange{background:var(--orange);color:#fff}.b-violet{background:#6D28D9;color:#fff}.b-indigo{background:#1D4ED8;color:#fff}.b-dis{background:#CBD5E1;color:#fff}
+.b-blue{background:var(--blue);color:#fff}.b-green{background:var(--green);color:#fff}.b-out{background:#fff;border:1px solid var(--line);color:#334155}.b-orange{background:var(--orange);color:#fff}.b-violet{background:#6D28D9;color:#fff}.b-indigo{background:#1D4ED8;color:#fff}.b-dis{background:#CBD5E1;color:#fff}.b-teal{background:#0D9488;color:#fff}
 .btn{width:100%;padding:16px;border-radius:14px;color:#fff;font-size:16px;font-weight:800;background:var(--blue);box-shadow:0 6px 16px rgba(29,78,216,.35)}
 label{display:block;font-size:12px;font-weight:700;color:var(--mute);margin:10px 0 5px}
 input,select{width:100%;padding:11px;border:1px solid var(--line);border-radius:10px;font-size:15px;font-family:inherit;background:#fff}
@@ -122,8 +122,26 @@ function invoiceHtml(o){
 }
 function savePdf(o){var h=invoiceHtml(o);if(window.AndroidApp&&AndroidApp.savePdf){AndroidApp.savePdf(h,esc(o.invNo));}else{var w=window.open("","_blank");if(w){w.document.write(h);w.document.close();}else{alert("Open in the app to save.");}}}
 
-var first=true, orders=[], customers={}, callDefaults={};
+var first=true, orders=[], customers={}, callDefaults={}, supOrders={}, supFirst=true;
 db.collection("customers").onSnapshot(function(s){customers={};s.docs.forEach(function(d){customers[d.id]=d.data();});render();},function(){});
+db.collection("supplierOrders").onSnapshot(function(s){
+  var prev=supOrders;supOrders={};s.docs.forEach(function(d){supOrders[d.id]=d.data();});
+  if(!supFirst){s.docChanges().forEach(function(ch){if(ch.type!=="removed"){var x=ch.doc.data();var p=prev[ch.doc.id];if(x.supStatus==="accepted"&&(!p||p.supStatus!=="accepted")&&!ch.doc.metadata.hasPendingWrites){showBanner("✅ Supplier accepted: "+(x.company||"order"));}}});}
+  supFirst=false;render();
+},function(){});
+function supRows(o){var r='display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px';var m='color:var(--mute)';
+  return '<div style="border:1px solid var(--line);border-radius:10px;padding:2px 14px;margin:6px 0 10px">'+
+    '<div style="'+r+'"><span style="'+m+'">Company</span><b>'+esc(o.company)+'</b></div>'+
+    '<div style="'+r+'"><span style="'+m+'">Product</span><b>200ml Box (48 bottles)</b></div>'+
+    '<div style="'+r+'"><span style="'+m+'">Quantity</span><b>'+esc(o.boxes)+' boxes</b></div>'+
+    '<div style="'+r+';border-bottom:none"><span style="'+m+'">Order date</span><b>'+fmt(o.createdAt)+'</b></div></div>';}
+function sendSupplier(id){var o=null;for(var i=0;i<orders.length;i++){if(orders[i].id===id){o=orders[i];break;}}if(!o)return;var so=supOrders[id];
+  if(so){$("sheet").innerHTML='<h3>Supplier order</h3>'+supRows(o)+'<div style="font-size:13px;color:'+(so.supStatus==="accepted"?"var(--green)":"var(--mute)")+'">'+(so.supStatus==="accepted"?"✅ Supplier has accepted this order.":"⏳ Sent. Waiting for the supplier to accept.")+'</div><button class="cancel" onclick="closeSheet()">Close</button>';$("scrim").classList.add("open");return;}
+  $("sheet").innerHTML='<h3>Send to supplier</h3>'+supRows(o)+'<div style="font-size:13px;color:var(--red);margin-bottom:4px">🔒 The customer phone number will NOT be shared with the supplier.</div><button class="save" style="background:#0D9488" onclick="confirmSupplier(\''+id+'\')">Confirm &amp; send to supplier</button><button class="cancel" onclick="closeSheet()">Cancel</button>';
+  $("scrim").classList.add("open");}
+function confirmSupplier(id){var o=null;for(var i=0;i<orders.length;i++){if(orders[i].id===id){o=orders[i];break;}}if(!o)return;
+  db.collection("supplierOrders").doc(id).set({company:o.company||"",product:"200ml Box (48 bottles)",boxes:o.boxes||0,createdAt:o.createdAt||Date.now(),supStatus:"sent",sentAt:Date.now()}).then(function(){closeSheet();}).catch(function(){alert("Could not send to supplier. Check internet.");});}
+function showBanner(t){var b=$("banner");b.textContent=t;b.classList.add("show");try{if(navigator.vibrate)navigator.vibrate([200,100,200]);}catch(e){}setTimeout(function(){b.classList.remove("show");},4000);}
 db.collection("callDefaults").onSnapshot(function(s){callDefaults={};s.docs.forEach(function(d){callDefaults[d.id]=d.data();});},function(){});
 function pill(o){
   var st=o.status==="New"?'<span class="pill p-new">NEW</span>':o.status==="Sent"?'<span class="pill p-sent">SENT</span>':o.status==="Delivered"?'<span class="pill p-done">DELIVERED</span>':'';
@@ -145,6 +163,10 @@ function render(){
     else if(o.customerPaid)b+='<button class="sm b-blue" onclick="setPaid(\''+o.id+'\',true)">Customer paid – confirm</button>';
     else b+='<button class="sm b-out" onclick="setPaid(\''+o.id+'\',true)">Mark paid</button>';
     b+='<button class="sm b-orange" onclick="openInvoice(\''+o.id+'\')">'+(o.invoiceSent?'Invoice ✓':'Invoice')+'</button>';
+    var so=supOrders[o.id];
+    if(!so)b+='<button class="sm b-teal" onclick="sendSupplier(\''+o.id+'\')">🚚 Send to supplier</button>';
+    else if(so.supStatus==="accepted")b+='<button class="sm b-green" onclick="sendSupplier(\''+o.id+'\')">Supplier accepted ✓</button>';
+    else b+='<button class="sm b-out" onclick="sendSupplier(\''+o.id+'\')">Sent to supplier ⏳</button>';
     return '<div class="card"><div class="row"><div><div class="nm">'+esc(o.company)+'</div>'+
       '<div style="font-size:13px;color:var(--mute)">'+esc(o.boxes)+' box'+(o.boxes>1?'es':'')+' &#183; '+esc(o.phone)+'</div>'+
       '<div style="font-size:12px;color:var(--mute)">'+fmt(o.createdAt)+'</div></div>'+
@@ -171,7 +193,7 @@ function viewProof(id){var o=null;for(var i=0;i<orders.length;i++){if(orders[i].
     '<button class="cancel" onclick="closeSheet()">Close</button>';
   $("scrim").classList.add("open");
 }
-function alertNew(){var b=$("banner");b.classList.add("show");try{if(navigator.vibrate)navigator.vibrate([200,100,200]);}catch(e){}setTimeout(function(){b.classList.remove("show");},4000);}
+function alertNew(){showBanner("🔔 New order!");}
 db.collection("orders").orderBy("createdAt","desc").onSnapshot(function(snap){
   $("conn").style.display="none";
   if(!first){snap.docChanges().forEach(function(ch){if(ch.type==="added"&&!ch.doc.metadata.hasPendingWrites){alertNew();}});}

@@ -35,6 +35,10 @@ android {
             dimension "role"
             applicationId "com.alkalifepro.owner"
         }
+        supplier {
+            dimension "role"
+            applicationId "com.alkalifepro.supplier"
+        }
     }
 
     buildTypes {

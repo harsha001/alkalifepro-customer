@@ -35,6 +35,7 @@ jobs:
           mkdir -p out
           cp app/build/outputs/apk/customer/release/app-customer-release.apk out/ALKALIFE-PRO-customer.apk
           cp app/build/outputs/apk/owner/release/app-owner-release.apk out/ALKALIFE-PRO-owner.apk
+          cp app/build/outputs/apk/supplier/release/app-supplier-release.apk out/ALKALIFE-PRO-supplier.apk
       - name: Upload APKs artifact
         uses: actions/upload-artifact@v4
         with:
