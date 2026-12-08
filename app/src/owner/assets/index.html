@@ -135,14 +135,27 @@ function supRows(o){var r='display:flex;justify-content:space-between;padding:8p
     '<div style="'+r+'"><span style="'+m+'">Product</span><b>200ml Box (48 bottles)</b></div>'+
     '<div style="'+r+'"><span style="'+m+'">Quantity</span><b>'+esc(o.boxes)+' boxes</b></div>'+
     '<div style="'+r+';border-bottom:none"><span style="'+m+'">Order date</span><b>'+fmt(o.createdAt)+'</b></div></div>';}
-function sendSupplier(id){var o=null;for(var i=0;i<orders.length;i++){if(orders[i].id===id){o=orders[i];break;}}if(!o)return;var so=supOrders[id];
-  if(so){$("sheet").innerHTML='<h3>Supplier order</h3>'+supRows(o)+'<div style="font-size:13px;color:'+(so.supStatus==="accepted"?"var(--green)":"var(--mute)")+'">'+(so.supStatus==="accepted"?"✅ Supplier has accepted this order.":"⏳ Sent. Waiting for the supplier to accept.")+'</div><button class="cancel" onclick="closeSheet()">Close</button>';$("scrim").classList.add("open");return;}
-  $("sheet").innerHTML='<h3>Send to supplier</h3>'+supRows(o)+'<div style="font-size:13px;color:var(--red);margin-bottom:4px">🔒 The customer phone number will NOT be shared with the supplier.</div><button class="save" style="background:#0D9488" onclick="confirmSupplier(\''+id+'\')">Confirm &amp; send to supplier</button><button class="cancel" onclick="closeSheet()">Cancel</button>';
+function defAddr(key){return (addrDefaults[key]&&addrDefaults[key].address)||"";}
+function sendSupplier(id){var o=null;for(var i=0;i<orders.length;i++){if(orders[i].id===id){o=orders[i];break;}}if(!o)return;var so=supOrders[id];var k=coKey(o.company);
+  if(so){var av=so.address||defAddr(k);$("sheet").innerHTML='<h3>Supplier order</h3>'+supRows(o)+
+      (av?'<div style="font-size:13px;margin:6px 0"><b>Delivery address:</b><br>'+esc(av)+'</div>':'')+
+      '<div style="font-size:13px;color:'+(so.supStatus==="accepted"?"var(--green)":"var(--mute)")+'">'+(so.supStatus==="accepted"?"✅ Supplier has accepted this order.":"⏳ Sent. Waiting for the supplier to accept.")+'</div><button class="cancel" onclick="closeSheet()">Close</button>';$("scrim").classList.add("open");return;}
+  var pre=defAddr(k);
+  $("sheet").innerHTML='<h3>Send to supplier</h3>'+supRows(o)+
+    '<label style="font-size:13px;color:var(--mute);font-weight:600">Delivery address / Google Maps link</label>'+
+    '<textarea id="supAddr" rows="3" style="width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;font-size:14px;margin:4px 0 2px;box-sizing:border-box" placeholder="Enter address or paste a Google Maps link">'+esc(pre)+'</textarea>'+
+    '<div style="font-size:12px;color:var(--mute);margin-bottom:8px">'+(pre?'Saved for '+esc(o.company)+' — edit if needed.':'Entered once, reused automatically next time.')+'</div>'+
+    '<div style="font-size:13px;color:var(--red);margin-bottom:4px">🔒 The customer phone number will NOT be shared with the supplier.</div>'+
+    '<button class="save" style="background:#0D9488" onclick="confirmSupplier(\''+id+'\')">Confirm &amp; send to supplier</button><button class="cancel" onclick="closeSheet()">Cancel</button>';
   $("scrim").classList.add("open");}
 function confirmSupplier(id){var o=null;for(var i=0;i<orders.length;i++){if(orders[i].id===id){o=orders[i];break;}}if(!o)return;
-  db.collection("supplierOrders").doc(id).set({company:o.company||"",product:"200ml Box (48 bottles)",boxes:o.boxes||0,createdAt:o.createdAt||Date.now(),supStatus:"sent",sentAt:Date.now()}).then(function(){closeSheet();}).catch(function(){alert("Could not send to supplier. Check internet.");});}
+  var addr=(($("supAddr")&&$("supAddr").value)||"").trim();var k=coKey(o.company);
+  if(addr){db.collection("addrDefaults").doc(k).set({company:o.company||"",address:addr,updatedAt:Date.now()}).catch(function(){});}
+  db.collection("supplierOrders").doc(id).set({company:o.company||"",product:"200ml Box (48 bottles)",boxes:o.boxes||0,address:addr,createdAt:o.createdAt||Date.now(),supStatus:"sent",sentAt:Date.now()}).then(function(){closeSheet();}).catch(function(){alert("Could not send to supplier. Check internet.");});}
 function showBanner(t){var b=$("banner");b.textContent=t;b.classList.add("show");try{if(navigator.vibrate)navigator.vibrate([200,100,200]);}catch(e){}setTimeout(function(){b.classList.remove("show");},4000);}
 db.collection("callDefaults").onSnapshot(function(s){callDefaults={};s.docs.forEach(function(d){callDefaults[d.id]=d.data();});},function(){});
+var addrDefaults={};
+db.collection("addrDefaults").onSnapshot(function(s){addrDefaults={};s.docs.forEach(function(d){addrDefaults[d.id]=d.data();});render();},function(){});
 function pill(o){
   var st=o.status==="New"?'<span class="pill p-new">NEW</span>':o.status==="Sent"?'<span class="pill p-sent">SENT</span>':o.status==="Delivered"?'<span class="pill p-done">DELIVERED</span>':'';
   var iv=o.invoiceSent?'<span class="pill p-inv">INVOICED</span>':'';

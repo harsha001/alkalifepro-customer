@@ -60,6 +60,7 @@ public class MainActivity extends Activity {
                 String u = request.getUrl().toString();
                 if (u.startsWith("tel:")) { openDial(u); return true; }
                 if (u.startsWith("upi:")) { openUpi(u); return true; }
+                if (u.startsWith("http://") || u.startsWith("https://")) { openExternal(u); return true; }
                 return false;
             }
         });
@@ -94,6 +95,14 @@ public class MainActivity extends Activity {
     private void openDial(String url) {
         try {
             Intent i = new Intent(Intent.ACTION_DIAL, Uri.parse(url));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Exception ignored) {}
+    }
+
+    private void openExternal(String url) {
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(i);
         } catch (Exception ignored) {}

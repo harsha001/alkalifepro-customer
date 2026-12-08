@@ -129,14 +129,17 @@ function render(){
   $("list").innerHTML=sorders.map(function(o){
     var acc=o.supStatus==="accepted";
     var b=acc?'<button class="sm b-green" disabled>Accepted ✓</button>':'<button class="sm b-blue" onclick="accept(\''+o.id+'\')">✓ Accept order</button>';
+    if(o.address)b+='<a class="sm b-teal" style="text-decoration:none" href="'+mapsLink(o.address)+'">📍 Open in Maps</a>';
     var ph=acc?'<span class="pill p-done">ACCEPTED</span>':'<span class="pill p-new">NEW</span>';
     return '<div class="card"><div class="row"><div><div class="nm">'+esc(o.company)+'</div>'+
       '<div style="font-size:13px;color:var(--mute)">200ml Box (48 bottles) &#183; '+esc(o.boxes)+' box'+(o.boxes>1?'es':'')+'</div>'+
+      (o.address?'<div style="font-size:12px;color:var(--text);margin-top:2px">📍 '+esc(o.address)+'</div>':'')+
       '<div style="font-size:12px;color:var(--mute)">'+fmt(o.createdAt||o.sentAt)+'</div></div>'+
       '<div style="text-align:right">'+ph+'</div></div>'+
       '<div class="acts">'+b+'</div></div>';
   }).join("");
 }
+function mapsLink(a){a=String(a||"").trim();if(/^https?:\/\//i.test(a))return a;return "https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(a);}
 function accept(id){db.collection("supplierOrders").doc(id).update({supStatus:"accepted",acceptedAt:Date.now()}).catch(function(){alert("Could not accept. Check internet.");});}
 db.collection("supplierOrders").orderBy("sentAt","desc").onSnapshot(function(snap){
   $("conn").style.display="none";
