@@ -60,6 +60,7 @@ public class OrderWorker extends Worker {
             } else if ("supplier".equals(flavor)) {
                 scan("supplierOrders", "sentAt", "New order from ALKALIFE PRO", 4);
             } else {
+                scan("orders", "acceptedAtOwner", "Order accepted", 6);
                 scan("orders", "invoiceSentAt", "Invoice received", 5);
             }
             if (first) prefs().edit().putBoolean("seeded", true).apply();
@@ -125,7 +126,7 @@ public class OrderWorker extends Worker {
                 if (f == null) continue;
                 double ts = num(f, tsField);
                 if (ts > maxTs) maxTs = ts;
-                if (kind == 5) {
+                if (kind == 5 || kind == 6) {
                     String ph = str(f, "phone");
                     if (myId == null || myId.length() == 0 || !myId.equals(ph)) continue;
                 }
@@ -144,6 +145,7 @@ public class OrderWorker extends Worker {
             case 3: return "Supplier accepted the order for " + co;
             case 4: return co + " — " + boxes + " box" + (boxes == 1 ? "" : "es") + ". Tap to accept.";
             case 5: return "Your invoice is ready. Tap to view and pay.";
+            case 6: return "ALKALIFE PRO accepted your order. Thank you!";
         }
         return co;
     }

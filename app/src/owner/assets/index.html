@@ -157,7 +157,7 @@ db.collection("callDefaults").onSnapshot(function(s){callDefaults={};s.docs.forE
 var addrDefaults={};
 db.collection("addrDefaults").onSnapshot(function(s){addrDefaults={};s.docs.forEach(function(d){addrDefaults[d.id]=d.data();});render();},function(){});
 function pill(o){
-  var st=o.status==="New"?'<span class="pill p-new">NEW</span>':o.status==="Sent"?'<span class="pill p-sent">SENT</span>':o.status==="Delivered"?'<span class="pill p-done">DELIVERED</span>':'';
+  var st=o.status==="New"?'<span class="pill p-new">NEW</span>':o.status==="Accepted"?'<span class="pill p-sent">ACCEPTED</span>':o.status==="Sent"?'<span class="pill p-sent">SENT</span>':o.status==="Delivered"?'<span class="pill p-done">DELIVERED</span>':'';
   var iv=o.invoiceSent?'<span class="pill p-inv">INVOICED</span>':'';
   var pd=o.paid?'<span class="pill p-paid">PAID</span>':(o.customerPaid?'<span class="pill p-claim">CLAIMED</span>':'<span class="pill p-unpaid">UNPAID</span>');
   return st+' '+iv+' '+pd;
@@ -169,7 +169,8 @@ function render(){
   if(!orders.length){$("list").innerHTML='<div class="empty">No orders yet.</div>';return;}
   $("list").innerHTML=orders.map(function(o){
     var b="";
-    if(o.status==="New")b+='<button class="sm b-blue" onclick="setStatus(\''+o.id+'\',\'Sent\')">Sent</button>';
+    if(o.status==="New")b+='<button class="sm b-blue" onclick="setStatus(\''+o.id+'\',\'Accepted\')">✓ Accept order</button>';
+    else if(o.status==="Accepted")b+='<button class="sm b-blue" onclick="setStatus(\''+o.id+'\',\'Sent\')">Out for delivery</button>';
     else if(o.status==="Sent")b+='<button class="sm b-green" onclick="setStatus(\''+o.id+'\',\'Delivered\')">Delivered</button>';
     if(o.payProof)b+='<button class="sm b-violet" onclick="viewProof(\''+o.id+'\')">📷 Screenshot</button>';
     if(o.paid)b+='<button class="sm b-green" onclick="unmarkPaid(\''+o.id+'\')">Paid ✓</button>';
@@ -187,7 +188,7 @@ function render(){
       '<div class="acts">'+b+'</div></div>';
   }).join("");
 }
-function setStatus(id,s){db.collection("orders").doc(id).update({status:s}).catch(function(){alert("Update failed.");});}
+function setStatus(id,s){var u={status:s};if(s==="Accepted")u.acceptedAtOwner=Date.now();db.collection("orders").doc(id).update(u).catch(function(){alert("Update failed.");});}
 function setPaid(id,v){var u={paid:v};if(v)u.paidAt=Date.now();db.collection("orders").doc(id).update(u).catch(function(){alert("Update failed.");});}
 function unmarkPaid(id){if(confirm("Mark this order as UNPAID again?")){setPaid(id,false);}}
 function cleanupProofs(){

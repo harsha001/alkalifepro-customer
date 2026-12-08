@@ -161,7 +161,7 @@ $("btn").onclick=function(){
 function renderMine(){
   if(!mine.length){$("mine").innerHTML='<div class="empty">No orders yet for this company.</div>';return;}
   $("mine").innerHTML=mine.map(function(o){
-    var st=o.status==="New"?'<span class="pill p-new">NEW</span>':o.status==="Sent"?'<span class="pill p-sent">ON THE WAY</span>':o.status==="Delivered"?'<span class="pill p-done">DELIVERED</span>':'';
+    var st=o.status==="New"?'<span class="pill p-new">NEW</span>':o.status==="Accepted"?'<span class="pill p-sent">✓ ACCEPTED</span>':o.status==="Sent"?'<span class="pill p-sent">ON THE WAY</span>':o.status==="Delivered"?'<span class="pill p-done">DELIVERED</span>':'';
     var inv=o.invoiceSent?'<span class="pill p-inv">INVOICE</span>':'';
     var pd=o.paid?'<span class="pill p-paid">PAID</span>':(o.invoiceSent?'<span class="pill p-unpaid">DUE '+rupee(o.invTotal)+'</span>':'');
     var b="";
