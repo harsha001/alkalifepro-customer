@@ -152,7 +152,7 @@ function renderMine(){
     var pd=o.paid?'<span class="pill p-paid">PAID</span>':(o.invoiceSent?'<span class="pill p-unpaid">DUE '+rupee(o.invTotal)+'</span>':'');
     var b="";
     if(o.invoiceSent)b+='<button class="sm b-violet" onclick="viewInv(\''+o.id+'\')">View invoice</button>';
-    if(o.invoiceSent&&!o.paid&&!o.customerPaid)b+='<button class="sm b-green" onclick="custPaid(\''+o.id+'\')">I've paid</button>';
+    if(o.invoiceSent&&!o.paid&&!o.customerPaid)b+='<button class="sm b-green" onclick="custPaid(\''+o.id+'\')">I&#39;ve paid</button>';
     var aw=(o.invoiceSent&&!o.paid&&o.customerPaid)?'<div class="await">✓ Payment reported — awaiting confirmation</div>':'';
     return '<div class="card"><div class="row"><div><div class="nm">'+esc(o.boxes)+' box'+(o.boxes>1?'es':'')+'</div><div style="font-size:12px;color:var(--mute)">'+fmt(o.createdAt)+'</div></div>'+
       '<div style="text-align:right;display:flex;flex-direction:column;gap:4px;align-items:flex-end">'+st+' '+inv+' '+pd+'</div></div>'+(b?'<div class="acts">'+b+'</div>':'')+aw+'</div>';
