@@ -141,10 +141,13 @@ function render(){
 }
 function mapsLink(a){a=String(a||"").trim();if(/^https?:\/\//i.test(a))return a;return "https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(a);}
 function accept(id){db.collection("supplierOrders").doc(id).update({supStatus:"accepted",acceptedAt:Date.now()}).catch(function(){alert("Could not accept. Check internet.");});}
-db.collection("supplierOrders").orderBy("sentAt","desc").onSnapshot(function(snap){
+db.collection("supplierOrders").onSnapshot(function(snap){
   $("conn").style.display="none";
   if(!first){snap.docChanges().forEach(function(ch){if(ch.type==="added"&&!ch.doc.metadata.hasPendingWrites){showBanner("🔔 New order from ALKALIFE PRO!");}});}
-  sorders=snap.docs.map(function(d){var x=d.data();x.id=d.id;return x;});first=false;render();
-},function(){$("conn").textContent="Connection problem.";});
+  sorders=snap.docs.map(function(d){var x=d.data();x.id=d.id;return x;});
+  sorders.sort(function(a,b){return (b.sentAt||0)-(a.sentAt||0);});
+  first=false;render();
+},function(e){var c=$("conn");c.style.display="block";c.textContent="Connection problem: "+((e&&e.message)||"check your internet");});
+setTimeout(function(){var c=$("conn");if(c&&c.style.display!=="none"){c.textContent="Still connecting… please check your internet connection and reopen the app.";}},10000);
 </script>
 </body></html>
