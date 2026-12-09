@@ -108,6 +108,7 @@ function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){retur
 function rupee(n){return "₹"+Number(n||0).toLocaleString('en-IN');}
 function fmt(ms){try{return new Date(ms).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});}catch(e){return "";}}
 function phoneKey(p){return String(p||"").replace(/\D/g,"")||"unknown";}
+function coKey(s){return (String(s||"").trim().toLowerCase().replace(/[^a-z0-9]+/g,"_"))||"unknown";}
 function dial(n){var num=String(n).replace(/[^0-9+]/g,"");if(window.AndroidApp&&AndroidApp.dial){AndroidApp.dial(num);}else{window.location.href="tel:"+num;}}
 function invoiceHtml(o){
   var pct=o.invGstPct||5;var half=pct/2;var cgst=Math.round((o.invGst||0)/2*100)/100;var sgst=Math.round(((o.invGst||0)-cgst)*100)/100;
@@ -142,7 +143,7 @@ function savePdf(o){var h=invoiceHtml(o);if(window.AndroidApp&&AndroidApp.savePd
 function dialOwner(){dial("7330922689");}
 var qty=0, mine=[], firstMine=true, seenInv={};
 function setMyId(p){try{if(window.AndroidApp&&AndroidApp.setMyId)AndroidApp.setMyId(p||"");}catch(e){}}
-try{var old=JSON.parse(localStorage.getItem("alk")||"{}");if(old.name)$("name").value=old.name;if(old.phone){$("phone").value=old.phone;setMyId(old.phone);}if(old.lastQty)applyDefaultQty(old.lastQty);}catch(e){}
+try{var old=JSON.parse(localStorage.getItem("alk")||"{}");if(old.name)$("name").value=old.name;if(old.phone){$("phone").value=old.phone;setMyId(old.phone);}if(old.lastQty)applyDefaultQty(old.lastQty);if(old.name)watchReminderCfg();}catch(e){}
 try{seenInv=JSON.parse(localStorage.getItem("alk_seen")||"{}");}catch(e){}
 function qtyChange(){var v=$("qtySel").value;if(v==="custom"){$("qtyCustomWrap").style.display="block";qty=Math.max(0,+($("qtyCustom").value||0));}else{$("qtyCustomWrap").style.display="none";qty=+v;}}
 function applyDefaultQty(q){q=+q||0;if([10,20,30,40,50].indexOf(q)>=0){$("qtySel").value=String(q);}else if(q>=10){$("qtySel").value="custom";$("qtyCustom").value=q;}else{$("qtySel").value="10";}qtyChange();}
@@ -155,7 +156,7 @@ $("btn").onclick=function(){
   if(!/^[0-9]{10}$/.test(phone)){orderMsg("Please enter a valid 10-digit phone number.",true);return;}
   $("btn").disabled=true;$("btn").textContent="Sending...";
   db.collection("orders").add({company:name,phone:phone,boxes:qty,item:"200ml Box (48 bottles)",status:"New",paid:false,customerPaid:false,invoiceSent:false,createdAt:Date.now()})
-   .then(function(){try{localStorage.setItem("alk",JSON.stringify({name:name,phone:phone,lastQty:qty}));}catch(e){}setMyId(phone);var o=$("ok");o.classList.remove("err");o.innerHTML="✓ Order placed! ALKALIFE PRO has been notified.";o.classList.add("show");applyDefaultQty(qty);$("btn").disabled=false;$("btn").textContent="Place order";watchMine();})
+   .then(function(){try{localStorage.setItem("alk",JSON.stringify({name:name,phone:phone,lastQty:qty}));}catch(e){}setMyId(phone);watchReminderCfg();var o=$("ok");o.classList.remove("err");o.innerHTML="✓ Order placed! ALKALIFE PRO has been notified.";o.classList.add("show");applyDefaultQty(qty);$("btn").disabled=false;$("btn").textContent="Place order";watchMine();})
    .catch(function(){orderMsg("Could not send your order. Check your internet connection and try again.",true);$("btn").disabled=false;$("btn").textContent="Place order";});
 };
 function renderMine(){
@@ -238,8 +239,21 @@ function watchMine(){
     if(!firstMine){arr.forEach(function(o){if(o.invoiceSent&&!seenInv[o.id]){invoiceAlert();}});}
     arr.forEach(function(o){if(o.invoiceSent)seenInv[o.id]=1;});
     try{localStorage.setItem("alk_seen",JSON.stringify(seenInv));}catch(e){}
-    mine=arr;firstMine=false;renderMine();
+    mine=arr;firstMine=false;renderMine();recomputeReminder();
   },function(){$("conn").style.display="none";});
+}
+var myDays=7, remUnsub=null, remCo="";
+function setReminderAt(at){try{if(window.AndroidApp&&AndroidApp.setReminderAt)AndroidApp.setReminderAt(String(at));}catch(e){}}
+function watchReminderCfg(){
+  var co=($("name").value||"").trim();if(!co||co===remCo)return;remCo=co;
+  if(remUnsub){remUnsub();remUnsub=null;}
+  remUnsub=db.collection("reminderDays").doc(coKey(co)).onSnapshot(function(d){
+    myDays=(d.exists&&d.data().days)?+d.data().days:7;recomputeReminder();
+  },function(){});
+}
+function recomputeReminder(){
+  var last=0;mine.forEach(function(o){if((o.createdAt||0)>last)last=o.createdAt;});
+  if(last>0&&myDays>0)setReminderAt(last+myDays*86400000);else setReminderAt(0);
 }
 watchMine();
 </script>

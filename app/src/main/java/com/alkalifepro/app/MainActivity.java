@@ -181,6 +181,15 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void setReminderAt(final String millis) {
+            try {
+                long v = 0;
+                try { v = (long) Double.parseDouble(millis); } catch (Exception e) { v = 0; }
+                getSharedPreferences("alk_notify", MODE_PRIVATE).edit().putLong("reminderAt", v).apply();
+            } catch (Exception ignored) {}
+        }
+
+        @JavascriptInterface
         public void pay(final String upiUrl) {
             runOnUiThread(new Runnable() {
                 public void run() { openUpi(upiUrl); }

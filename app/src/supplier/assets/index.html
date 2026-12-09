@@ -89,6 +89,7 @@ function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){retur
 function rupee(n){return "₹"+Number(n||0).toLocaleString('en-IN');}
 function fmt(ms){try{return new Date(ms).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});}catch(e){return "";}}
 function phoneKey(p){return String(p||"").replace(/\D/g,"")||"unknown";}
+function coKey(s){return (String(s||"").trim().toLowerCase().replace(/[^a-z0-9]+/g,"_"))||"unknown";}
 function dial(n){var num=String(n).replace(/[^0-9+]/g,"");if(window.AndroidApp&&AndroidApp.dial){AndroidApp.dial(num);}else{window.location.href="tel:"+num;}}
 function invoiceHtml(o){
   var pct=o.invGstPct||5;var half=pct/2;var cgst=Math.round((o.invGst||0)/2*100)/100;var sgst=Math.round(((o.invGst||0)-cgst)*100)/100;

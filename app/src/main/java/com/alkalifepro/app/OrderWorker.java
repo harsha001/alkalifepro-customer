@@ -62,6 +62,7 @@ public class OrderWorker extends Worker {
             } else {
                 scan("orders", "acceptedAtOwner", "Order accepted", 6);
                 scan("orders", "invoiceSentAt", "Invoice received", 5);
+                checkReorderReminder();
             }
             if (first) prefs().edit().putBoolean("seeded", true).apply();
         } catch (Throwable ignored) {}
@@ -133,6 +134,19 @@ public class OrderWorker extends Worker {
                 notify(title, bodyFor(kind, f), (int) (System.currentTimeMillis() % 100000) + i);
             }
             if (maxTs > last) prefs().edit().putLong(key, Double.doubleToLongBits(maxTs)).apply();
+        } catch (Throwable ignored) {}
+    }
+
+    void checkReorderReminder() {
+        try {
+            long at = prefs().getLong("reminderAt", 0);
+            if (at <= 0) return;
+            long done = prefs().getLong("reminderDone", 0);
+            if (at == done) return;
+            if (System.currentTimeMillis() >= at) {
+                notify("Time to reorder", "Check your water stock — reorder from ALKALIFE PRO if you're running low.", 77001);
+                prefs().edit().putLong("reminderDone", at).apply();
+            }
         } catch (Throwable ignored) {}
     }
 
