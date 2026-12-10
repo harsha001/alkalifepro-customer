@@ -14,6 +14,8 @@ header img{height:60px;width:auto;margin:0 auto 6px;background:#fff;border-radiu
 header .tag{font-size:11px;color:#DBEAFE;letter-spacing:1px;font-weight:700}
 .hcall{position:absolute;top:18px;right:14px;width:42px;height:42px;border-radius:50%;background:rgba(255,255,255,.22);display:flex;align-items:center;justify-content:center}
 .hcall svg{width:22px;height:22px;fill:#fff}
+.hwa{position:absolute;top:18px;right:64px;width:42px;height:42px;border-radius:50%;background:#25D366;display:flex;align-items:center;justify-content:center;text-decoration:none}
+.hwa svg{width:24px;height:24px;fill:#fff}
 .hcust{position:absolute;top:20px;right:14px;background:rgba(255,255,255,.22);color:#fff;font-weight:700;font-size:13px;padding:8px 12px;border-radius:20px}
 .hann{position:absolute;top:20px;left:14px;background:rgba(255,255,255,.22);color:#fff;font-weight:700;font-size:13px;padding:8px 12px;border-radius:20px}
 .sec{padding:16px}
@@ -288,7 +290,8 @@ function custDetail(i){
     '<label style="margin-top:12px">Reorder reminder — days after last order</label><input id="remDays" type="number" min="1" max="60" value="'+curDays+'">'+
     '<div style="font-size:12px;color:var(--mute);margin-top:4px">Customer gets a "check your stock" reminder this many days after each order.</div>'+
     '<div id="remSaved" style="display:none;font-size:12px;color:var(--green);font-weight:700;margin-top:6px">✓ Reminder saved</div>'+
-    '<div class="acts"><button class="sm b-out" onclick="saveReminder('+i+')">Save reminder</button></div>';
+    '<div class="acts"><button class="sm b-out" onclick="saveReminder('+i+')">Save reminder</button></div>'+
+    '<div class="acts"><button class="sm b-violet" onclick="editCustomer('+i+')">✏️ Edit name / Merge</button></div>';
   var body=cos.length?cos.map(function(o){
     var inv=o.invoiceSent?' · '+rupee(o.invTotal)+(o.paid?' PAID':(o.customerPaid?' CLAIMED':' UNPAID')):'';
     var b=o.invoiceSent?'<button class="sm b-violet" style="margin-top:8px" onclick="savePdfById(\''+o.id+'\')">View invoice</button>':'';
@@ -297,6 +300,35 @@ function custDetail(i){
   $("sheet").innerHTML=head+'<div class="h">Deliveries &amp; invoices</div>'+body+'<button class="cancel" onclick="openCustomers()">← Back to customers</button>';
 }
 function saveReminder(i){var c=custList[i];if(!c)return;var d=parseInt($("remDays").value,10);if(!d||d<1){alert("Enter a number of days (1 or more).");return;}db.collection("reminderDays").doc(c.key).set({company:c.company,days:d,updatedAt:Date.now()}).then(function(){var s=$("remSaved");if(s)s.style.display="block";}).catch(function(){alert("Could not save.");});}
+function editCustomer(i){
+  var c=custList[i];if(!c)return;
+  var others=custList.filter(function(x){return x.key!==c.key;});
+  var opts=others.map(function(x){return '<option value="'+esc(x.company)+'">'+esc(x.company)+'</option>';}).join("");
+  $("sheet").innerHTML='<h3>Edit / merge customer</h3>'+
+    '<div style="font-size:13px;color:var(--mute);margin-bottom:8px">Current name: <b>'+esc(c.company)+'</b> ('+c.count+' order'+(c.count!=1?'s':'')+')</div>'+
+    '<label>New name for this customer</label><input id="newCoName" type="text" value="'+esc(c.company)+'">'+
+    (others.length?'<label style="margin-top:10px">… or merge into an existing customer</label><select id="mergeInto" onchange="if(this.value)$(\'newCoName\').value=this.value;"><option value="">— pick to merge —</option>'+opts+'</select>':'')+
+    '<div style="font-size:12px;color:var(--mute);margin-top:8px">All '+c.count+' order(s) under "'+esc(c.company)+'" will be renamed. To merge two entries for the same customer, set the same name (or pick one above) — their orders will combine into one.</div>'+
+    '<div id="editMsg" style="display:none;margin-top:8px;font-size:13px"></div>'+
+    '<div class="acts"><button class="sm b-green" onclick="saveCustomerName('+i+')">Save</button></div>'+
+    '<button class="cancel" onclick="custDetail('+i+')">← Back</button>';
+}
+function saveCustomerName(i){
+  var c=custList[i];if(!c)return;var nn=$("newCoName").value.trim();var msg=$("editMsg");
+  if(!nn){msg.style.display="block";msg.style.color="var(--red)";msg.textContent="Enter a name.";return;}
+  var newKey=coKey(nn);
+  var affected=orders.filter(function(o){return coKey(o.company)===c.key;});
+  if(!affected.length){custDetail(i);return;}
+  var batch=db.batch();
+  affected.forEach(function(o){batch.update(db.collection("orders").doc(o.id),{company:nn});});
+  if(newKey!==c.key){
+    if(callDefaults[c.key]&&!callDefaults[newKey])batch.set(db.collection("callDefaults").doc(newKey),{company:nn,number:callDefaults[c.key].number||"",updatedAt:Date.now()});
+    if(addrDefaults[c.key]&&!addrDefaults[newKey])batch.set(db.collection("addrDefaults").doc(newKey),{company:nn,address:addrDefaults[c.key].address||"",updatedAt:Date.now()});
+    if(reminderDays[c.key]&&!reminderDays[newKey])batch.set(db.collection("reminderDays").doc(newKey),{company:nn,days:reminderDays[c.key].days||7,updatedAt:Date.now()});
+  }
+  msg.style.display="block";msg.style.color="var(--mute)";msg.textContent="Saving…";
+  batch.commit().then(function(){openCustomers();}).catch(function(){msg.style.color="var(--red)";msg.textContent="Could not save. Check internet.";});
+}
 function savePdfById(id){var o=null;for(var i=0;i<orders.length;i++){if(orders[i].id===id){o=orders[i];break;}}if(o)savePdf(o);}
 
 // ----- invoice -----
