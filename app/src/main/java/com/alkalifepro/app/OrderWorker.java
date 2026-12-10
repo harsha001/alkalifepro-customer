@@ -62,6 +62,7 @@ public class OrderWorker extends Worker {
             } else {
                 scan("orders", "acceptedAtOwner", "Order accepted", 6);
                 scan("orders", "invoiceSentAt", "Invoice received", 5);
+                scan("announcements", "sentAt", "Delivery update", 7);
                 checkReorderReminder();
             }
             if (first) prefs().edit().putBoolean("seeded", true).apply();
@@ -127,7 +128,7 @@ public class OrderWorker extends Worker {
                 if (f == null) continue;
                 double ts = num(f, tsField);
                 if (ts > maxTs) maxTs = ts;
-                if (kind == 5 || kind == 6) {
+                if (kind == 5 || kind == 6 || kind == 7) {
                     String ph = str(f, "phone");
                     if (myId == null || myId.length() == 0 || !myId.equals(ph)) continue;
                 }
@@ -168,6 +169,14 @@ public class OrderWorker extends Worker {
             case 4: return co + " — " + boxes + " box" + (boxes == 1 ? "" : "es") + ". Tap to accept.";
             case 5: return "Your invoice is ready. Tap to view and pay.";
             case 6: return "ALKALIFE PRO accepted your order. Thank you!";
+            case 7: {
+                String dd = str(f, "deliverDate");
+                String tt = str(f, "deliverTime");
+                String nt = str(f, "note");
+                String s = "Delivery scheduled" + (dd.length() > 0 ? " for " + dd : "") + (tt.length() > 0 ? " at " + tt : "") + ".";
+                if (nt.length() > 0) s += " " + nt;
+                return s;
+            }
         }
         return co;
     }

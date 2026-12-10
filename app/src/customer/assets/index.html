@@ -15,6 +15,7 @@ header .tag{font-size:11px;color:#DBEAFE;letter-spacing:1px;font-weight:700}
 .hcall{position:absolute;top:18px;right:14px;width:42px;height:42px;border-radius:50%;background:rgba(255,255,255,.22);display:flex;align-items:center;justify-content:center}
 .hcall svg{width:22px;height:22px;fill:#fff}
 .hcust{position:absolute;top:20px;right:14px;background:rgba(255,255,255,.22);color:#fff;font-weight:700;font-size:13px;padding:8px 12px;border-radius:20px}
+.hann{position:absolute;top:20px;left:14px;background:rgba(255,255,255,.22);color:#fff;font-weight:700;font-size:13px;padding:8px 12px;border-radius:20px}
 .sec{padding:16px}
 .h{font-size:13px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.6px;margin:14px 2px 10px}
 .card{background:var(--card);border-radius:16px;padding:16px;box-shadow:0 1px 3px rgba(15,23,42,.07);margin-bottom:12px}
@@ -86,6 +87,7 @@ input:focus,select:focus{outline:2px solid var(--blue);border-color:var(--blue)}
     <button class="btn" style="margin-top:14px" id="btn">Place order</button>
     <div class="ok" id="ok"></div>
   </div>
+  <div id="annNotice" style="display:none;background:#F0FDFA;border:1px solid #99F6E4;color:#0F766E;border-radius:12px;padding:12px 14px;font-size:14px;margin-bottom:12px"></div>
   <div class="h">My orders &amp; invoices</div>
   <div class="conn" id="conn" style="display:none">Loading...</div>
   <div id="mine"><div class="empty">Your orders appear here after you order.</div></div>
@@ -253,6 +255,19 @@ function watchMine(){
     try{localStorage.setItem("alk_seen",JSON.stringify(seenInv));}catch(e){}
     mine=arr;firstMine=false;renderMine();recomputeReminder();
   },function(){$("conn").style.display="none";});
+  watchAnnounce();
+}
+var annUnsub=null, annWatch="";
+function watchAnnounce(){
+  var p=$("phone").value.trim();if(!p||p===annWatch)return;annWatch=p;
+  if(annUnsub){annUnsub();annUnsub=null;}
+  annUnsub=db.collection("announcements").where("phone","==",p).onSnapshot(function(snap){
+    var arr=snap.docs.map(function(d){return d.data();});
+    arr.sort(function(a,b){return (b.sentAt||0)-(a.sentAt||0);});
+    var el=$("annNotice");if(!el)return;
+    if(arr.length){var a=arr[0];el.style.display="block";el.innerHTML='📢 <b>Delivery update:</b> '+(a.deliverTs?fmtD(a.deliverTs):esc(a.deliverDate))+(a.deliverTime?' at '+esc(a.deliverTime):'')+(a.note?'<br>'+esc(a.note):'');}
+    else el.style.display="none";
+  },function(){});
 }
 var myDays=7, remUnsub=null, remCo="";
 function setReminderAt(at){try{if(window.AndroidApp&&AndroidApp.setReminderAt)AndroidApp.setReminderAt(String(at));}catch(e){}}
