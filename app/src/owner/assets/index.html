@@ -144,7 +144,7 @@ function invoiceHtml(o){
     '<table><thead><tr><th>Item</th><th>Qty</th><th>Rate</th><th style="text-align:right">Amount</th></tr></thead>'+
     '<tbody><tr><td>200ml Box (48 bottles)</td><td>'+o.boxes+'</td><td>'+rupee(o.invRate)+'</td><td style="text-align:right">'+rupee(o.invBase)+'</td></tr></tbody></table>'+
     '<div class="tot"><div>Taxable value: '+rupee(o.invBase)+'</div><div>CGST '+half+'%: '+rupee(cgst)+'</div><div>SGST '+half+'%: '+rupee(sgst)+'</div><div class="g">Total: '+rupee(o.invTotal)+'</div><div style="margin-top:4px">'+(o.paid?"PAID":"UNPAID")+'</div></div>'+
-    '<div class="pay"><div class="pd">Pay via any UPI app (GPay / PhonePe / Paytm)<br>UPI ID: <a href="'+upiUri(amt)+'" class="uid">'+BIZ.upi+'</a></div><a href="'+upiUri(amt)+'" class="paybtn">Pay '+rupee(amt)+'</a></div>'+
+    '<div class="pay"><div class="pd">Pay via any UPI app (GPay / PhonePe / Paytm)<br>UPI ID: <a href="'+upiUri(amt)+'" class="uid" onclick="try{if(window.AndroidApp&&AndroidApp.pay){AndroidApp.pay(this.href);return false;}if(parent&&parent.upiPay){parent.upiPay('+amt+');return false;}}catch(e){}">'+BIZ.upi+'</a></div><a href="'+upiUri(amt)+'" class="paybtn" onclick="try{if(window.AndroidApp&&AndroidApp.pay){AndroidApp.pay(this.href);return false;}if(parent&&parent.upiPay){parent.upiPay('+amt+');return false;}}catch(e){}">Pay '+rupee(amt)+'</a></div>'+
     '<div class="bank">Bank: '+BIZ.bank+' &#183; A/C: '+BIZ.acc+' &#183; IFSC: '+BIZ.ifsc+' &#183; UPI: '+BIZ.upi+'</div>'+
     '<div class="sign">For '+BIZ.name+'<br><br><b>'+BIZ.signatory+'</b><br>Authorized Signatory</div>'+
     '<div class="foot">Experience Pure Wellness with Every Sip</div></body></html>';
