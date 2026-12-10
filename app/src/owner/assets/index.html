@@ -291,7 +291,7 @@ function custDetail(i){
     '<div style="font-size:12px;color:var(--mute);margin-top:4px">Customer gets a "check your stock" reminder this many days after each order.</div>'+
     '<div id="remSaved" style="display:none;font-size:12px;color:var(--green);font-weight:700;margin-top:6px">✓ Reminder saved</div>'+
     '<div class="acts"><button class="sm b-out" onclick="saveReminder('+i+')">Save reminder</button></div>'+
-    '<div class="acts"><button class="sm b-violet" onclick="editCustomer('+i+')">✏️ Edit name / Merge</button></div>';
+    '<div class="acts"><button class="sm b-violet" onclick="editCustomer('+i+')">✏️ Edit name / Merge</button><button class="sm" style="background:#DC2626;color:#fff" onclick="deleteCustomer('+i+')">🗑 Delete customer</button></div>';
   var body=cos.length?cos.map(function(o){
     var inv=o.invoiceSent?' · '+rupee(o.invTotal)+(o.paid?' PAID':(o.customerPaid?' CLAIMED':' UNPAID')):'';
     var b=o.invoiceSent?'<button class="sm b-violet" style="margin-top:8px" onclick="savePdfById(\''+o.id+'\')">View invoice</button>':'';
@@ -328,6 +328,17 @@ function saveCustomerName(i){
   }
   msg.style.display="block";msg.style.color="var(--mute)";msg.textContent="Saving…";
   batch.commit().then(function(){openCustomers();}).catch(function(){msg.style.color="var(--red)";msg.textContent="Could not save. Check internet.";});
+}
+function deleteCustomer(i){
+  var c=custList[i];if(!c)return;
+  var affected=orders.filter(function(o){return coKey(o.company)===c.key;});
+  if(!confirm("Delete \""+c.company+"\" and all "+affected.length+" of their order(s)? This cannot be undone.")){return;}
+  var batch=db.batch();
+  affected.forEach(function(o){batch.delete(db.collection("orders").doc(o.id));if(supOrders[o.id])batch.delete(db.collection("supplierOrders").doc(o.id));});
+  batch.delete(db.collection("callDefaults").doc(c.key));
+  batch.delete(db.collection("addrDefaults").doc(c.key));
+  batch.delete(db.collection("reminderDays").doc(c.key));
+  batch.commit().then(function(){openCustomers();}).catch(function(){alert("Could not delete. Check internet.");});
 }
 function savePdfById(id){var o=null;for(var i=0;i<orders.length;i++){if(orders[i].id===id){o=orders[i];break;}}if(o)savePdf(o);}
 
