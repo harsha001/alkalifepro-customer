@@ -96,6 +96,7 @@ function fmt(ms){try{return new Date(ms).toLocaleString('en-IN',{day:'numeric',m
 function fmtD(ms){try{return new Date(ms).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});}catch(e){return "";}}
 function phoneKey(p){return String(p||"").replace(/\D/g,"")||"unknown";}
 function coKey(s){return (String(s||"").trim().toLowerCase().replace(/[^a-z0-9]+/g,"_"))||"unknown";}
+function mapsLink(a){a=String(a||"").trim();if(/^https?:\/\//i.test(a))return a;return "https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(a);}
 function dial(n){var num=String(n).replace(/[^0-9+]/g,"");if(window.AndroidApp&&AndroidApp.dial){AndroidApp.dial(num);}else{window.location.href="tel:"+num;}}
 function invoiceHtml(o){
   var pct=o.invGstPct||5;var half=pct/2;var cgst=Math.round((o.invGst||0)/2*100)/100;var sgst=Math.round(((o.invGst||0)-cgst)*100)/100;
@@ -143,16 +144,18 @@ function supRows(o){var r='display:flex;justify-content:space-between;padding:8p
 function defAddr(key){return (addrDefaults[key]&&addrDefaults[key].address)||"";}
 function sendSupplier(id){var o=null;for(var i=0;i<orders.length;i++){if(orders[i].id===id){o=orders[i];break;}}if(!o)return;var so=supOrders[id];var k=coKey(o.company);
   if(so){var av=so.address||defAddr(k);$("sheet").innerHTML='<h3>Supplier order</h3>'+supRows(o)+
-      (av?'<div style="font-size:13px;margin:6px 0"><b>Delivery address:</b><br>'+esc(av)+'</div>':'')+
-      '<div style="font-size:13px;color:'+(so.supStatus==="accepted"?"var(--green)":"var(--mute)")+'">'+(so.supStatus==="accepted"?"✅ Supplier has accepted this order.":"⏳ Sent. Waiting for the supplier to accept.")+'</div><button class="cancel" onclick="closeSheet()">Close</button>';$("scrim").classList.add("open");return;}
-  var pre=defAddr(k);
+      (av?'<div style="font-size:13px;margin:6px 0"><b>📍 Delivery location sent:</b><br>'+esc(av)+'</div><div class="acts"><a class="sm b-teal" style="text-decoration:none" href="'+mapsLink(av)+'">📍 Open in Maps</a></div>':'')+
+      '<div style="font-size:13px;color:'+(so.supStatus==="accepted"?"var(--green)":"var(--mute)")+';margin-top:8px">'+(so.supStatus==="accepted"?"✅ Supplier has accepted this order.":"⏳ Sent. Waiting for the supplier to accept.")+'</div><button class="cancel" onclick="closeSheet()">Close</button>';$("scrim").classList.add("open");return;}
+  var pre=defAddr(k);var fromCust=pre.indexOf("maps?q=")>-1;
   $("sheet").innerHTML='<h3>Send to supplier</h3>'+supRows(o)+
-    '<label style="font-size:13px;color:var(--mute);font-weight:600">Delivery address / Google Maps link</label>'+
+    '<label style="font-size:13px;color:var(--mute);font-weight:600">Delivery location — address or Google Maps link</label>'+
     '<textarea id="supAddr" rows="3" style="width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;font-size:14px;margin:4px 0 2px;box-sizing:border-box" placeholder="Enter address or paste a Google Maps link">'+esc(pre)+'</textarea>'+
-    '<div style="font-size:12px;color:var(--mute);margin-bottom:8px">'+(pre?'Saved for '+esc(o.company)+' — edit if needed.':'Entered once, reused automatically next time.')+'</div>'+
-    '<div style="font-size:13px;color:var(--red);margin-bottom:4px">🔒 The customer phone number will NOT be shared with the supplier.</div>'+
-    '<button class="save" style="background:#0D9488" onclick="confirmSupplier(\''+id+'\')">Confirm &amp; send to supplier</button><button class="cancel" onclick="closeSheet()">Cancel</button>';
+    '<div style="font-size:12px;color:'+(fromCust?'#0D9488':'var(--mute)')+';margin-bottom:6px">'+(fromCust?'📍 Location shared by the customer — tap below to verify.':(pre?'Saved for '+esc(o.company)+' — edit if needed.':'Enter once, or ask the customer to tap "Share my location" in their app.'))+'</div>'+
+    '<div class="acts"><button class="sm b-teal" onclick="openSupMap()">📍 Open in Maps (verify)</button></div>'+
+    '<div style="font-size:13px;color:var(--red);margin:8px 0 4px">🔒 The customer phone number will NOT be shared with the supplier.</div>'+
+    '<button class="save" style="background:#0D9488" onclick="confirmSupplier(\''+id+'\')">Confirm &amp; send location to supplier</button><button class="cancel" onclick="closeSheet()">Cancel</button>';
   $("scrim").classList.add("open");}
+function openSupMap(){var v=(($("supAddr")&&$("supAddr").value)||"").trim();if(!v){alert("No location yet. Ask the customer to share their location, or paste a Google Maps link.");return;}window.location.href=mapsLink(v);}
 function confirmSupplier(id){var o=null;for(var i=0;i<orders.length;i++){if(orders[i].id===id){o=orders[i];break;}}if(!o)return;
   var addr=(($("supAddr")&&$("supAddr").value)||"").trim();var k=coKey(o.company);
   if(addr){db.collection("addrDefaults").doc(k).set({company:o.company||"",address:addr,updatedAt:Date.now()}).catch(function(){});}

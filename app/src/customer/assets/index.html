@@ -86,7 +86,7 @@ input:focus,select:focus{outline:2px solid var(--blue);border-color:var(--blue)}
   <div class="card">
     <label>Company name</label><input id="name" placeholder="Company name">
     <label>Phone (10 digits)</label><input id="phone" type="tel" inputmode="numeric" maxlength="10" placeholder="10-digit mobile number" onblur="watchMine()">
-    <button id="locBtn" class="sm b-teal" style="width:100%;margin-top:12px;padding:12px" onclick="shareLocation()">📍 Share my delivery location</button>
+    <button id="locBtn" class="sm b-teal" style="width:100%;margin-top:12px;padding:12px" onclick="shareLocation()">📍 Share my current location</button>
     <div style="font-size:12px;color:var(--mute);margin-top:4px">Tap once from your delivery spot so we deliver to the exact place.</div>
     <div id="locMsg" style="display:none;margin-top:6px;font-size:13px;color:var(--green);font-weight:600"></div>
     <button class="btn" style="margin-top:14px" id="btn">Place order</button>
@@ -123,6 +123,7 @@ function fmt(ms){try{return new Date(ms).toLocaleString('en-IN',{day:'numeric',m
 function fmtD(ms){try{return new Date(ms).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});}catch(e){return "";}}
 function phoneKey(p){return String(p||"").replace(/\D/g,"")||"unknown";}
 function coKey(s){return (String(s||"").trim().toLowerCase().replace(/[^a-z0-9]+/g,"_"))||"unknown";}
+function mapsLink(a){a=String(a||"").trim();if(/^https?:\/\//i.test(a))return a;return "https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(a);}
 function dial(n){var num=String(n).replace(/[^0-9+]/g,"");if(window.AndroidApp&&AndroidApp.dial){AndroidApp.dial(num);}else{window.location.href="tel:"+num;}}
 function invoiceHtml(o){
   var pct=o.invGstPct||5;var half=pct/2;var cgst=Math.round((o.invGst||0)/2*100)/100;var sgst=Math.round(((o.invGst||0)-cgst)*100)/100;
@@ -173,8 +174,8 @@ function shareLocation(){
     db.collection("addrDefaults").doc(coKey(co)).set({company:co,address:link,updatedAt:Date.now()}).then(function(){
       if(btn){btn.disabled=false;btn.textContent="📍 Location shared ✓ (tap to update)";}
       var el=$("locMsg");if(el){el.style.display="block";el.textContent="✓ Delivery location saved — ALKALIFE PRO will deliver to this exact spot.";}
-    }).catch(function(){if(btn){btn.disabled=false;btn.textContent="📍 Share my delivery location";}alert("Could not save location. Check your internet.");});
-  },function(err){if(btn){btn.disabled=false;btn.textContent="📍 Share my delivery location";}alert("Couldn't get your location. Please allow location access and try again.");},{enableHighAccuracy:true,timeout:15000,maximumAge:0});
+    }).catch(function(){if(btn){btn.disabled=false;btn.textContent="📍 Share my current location";}alert("Could not save location. Check your internet.");});
+  },function(err){if(btn){btn.disabled=false;btn.textContent="📍 Share my current location";}alert("Couldn't get your location. Please allow location access and try again.");},{enableHighAccuracy:true,timeout:15000,maximumAge:0});
 }
 function whenChange(){$("dateWrap").style.display=$("whenSel").value==="schedule"?"block":"none";}
 (function(){var d=new Date();var t=d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2);var di=$("delDate");if(di)di.min=t;})();
