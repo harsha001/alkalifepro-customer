@@ -86,6 +86,9 @@ input:focus,select:focus{outline:2px solid var(--blue);border-color:var(--blue)}
   <div class="card">
     <label>Company name</label><input id="name" placeholder="Company name">
     <label>Phone (10 digits)</label><input id="phone" type="tel" inputmode="numeric" maxlength="10" placeholder="10-digit mobile number" onblur="watchMine()">
+    <button id="locBtn" class="sm b-teal" style="width:100%;margin-top:12px;padding:12px" onclick="shareLocation()">📍 Share my delivery location</button>
+    <div style="font-size:12px;color:var(--mute);margin-top:4px">Tap once from your delivery spot so we deliver to the exact place.</div>
+    <div id="locMsg" style="display:none;margin-top:6px;font-size:13px;color:var(--green);font-weight:600"></div>
     <button class="btn" style="margin-top:14px" id="btn">Place order</button>
     <div class="ok" id="ok"></div>
   </div>
@@ -159,6 +162,20 @@ try{seenInv=JSON.parse(localStorage.getItem("alk_seen")||"{}");}catch(e){}
 function qtyChange(){var v=$("qtySel").value;if(v==="custom"){$("qtyCustomWrap").style.display="block";qty=Math.max(0,+($("qtyCustom").value||0));}else{$("qtyCustomWrap").style.display="none";qty=+v;}}
 function applyDefaultQty(q){q=+q||0;if([10,20,30,40,50].indexOf(q)>=0){$("qtySel").value=String(q);}else if(q>=10){$("qtySel").value="custom";$("qtyCustom").value=q;}else{$("qtySel").value="10";}qtyChange();}
 qtyChange();
+function shareLocation(){
+  var co=($("name").value||"").trim();
+  if(!co){orderMsg("Please enter your company name first.",true);return;}
+  if(!navigator.geolocation){alert("Location is not available on this device.");return;}
+  var btn=$("locBtn");if(btn){btn.disabled=true;btn.textContent="Getting your location…";}
+  navigator.geolocation.getCurrentPosition(function(pos){
+    var lat=pos.coords.latitude.toFixed(6),lng=pos.coords.longitude.toFixed(6);
+    var link="https://www.google.com/maps?q="+lat+","+lng;
+    db.collection("addrDefaults").doc(coKey(co)).set({company:co,address:link,updatedAt:Date.now()}).then(function(){
+      if(btn){btn.disabled=false;btn.textContent="📍 Location shared ✓ (tap to update)";}
+      var el=$("locMsg");if(el){el.style.display="block";el.textContent="✓ Delivery location saved — ALKALIFE PRO will deliver to this exact spot.";}
+    }).catch(function(){if(btn){btn.disabled=false;btn.textContent="📍 Share my delivery location";}alert("Could not save location. Check your internet.");});
+  },function(err){if(btn){btn.disabled=false;btn.textContent="📍 Share my delivery location";}alert("Couldn't get your location. Please allow location access and try again.");},{enableHighAccuracy:true,timeout:15000,maximumAge:0});
+}
 function whenChange(){$("dateWrap").style.display=$("whenSel").value==="schedule"?"block":"none";}
 (function(){var d=new Date();var t=d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2);var di=$("delDate");if(di)di.min=t;})();
 function orderMsg(t,isErr){var o=$("ok");o.textContent=t;o.classList.add("show");if(isErr){o.classList.add("err");}else{o.classList.remove("err");}}

@@ -34,8 +34,13 @@ public class MainActivity extends Activity {
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setDatabaseEnabled(true);
+        s.setGeolocationEnabled(true);
         web.addJavascriptInterface(new Bridge(), "AndroidApp");
         web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onGeolocationPermissionsShowPrompt(String origin, android.webkit.GeolocationPermissions.Callback callback) {
+                callback.invoke(origin, true, false);
+            }
             @Override
             public boolean onShowFileChooser(WebView webView, ValueCallback<Uri[]> cb, WebChromeClient.FileChooserParams params) {
                 if (filePathCallback != null) { filePathCallback.onReceiveValue(null); }
@@ -83,10 +88,17 @@ public class MainActivity extends Activity {
     }
 
     private void requestNotifPermission() {
-        if (Build.VERSION.SDK_INT >= 33) {
-            if (checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
-                try { requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 20002); } catch (Exception ignored) {}
-            }
+        java.util.ArrayList<String> req = new java.util.ArrayList<>();
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+            req.add("android.permission.POST_NOTIFICATIONS");
+        }
+        if ("customer".equals(BuildConfig.FLAVOR) && Build.VERSION.SDK_INT >= 23
+                && checkSelfPermission("android.permission.ACCESS_FINE_LOCATION") != PackageManager.PERMISSION_GRANTED) {
+            req.add("android.permission.ACCESS_FINE_LOCATION");
+        }
+        if (!req.isEmpty()) {
+            try { requestPermissions(req.toArray(new String[0]), 20002); } catch (Exception ignored) {}
         }
     }
 
