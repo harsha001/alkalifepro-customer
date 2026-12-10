@@ -71,6 +71,7 @@ public class MainActivity extends Activity {
         web.loadDataWithBaseURL("https://alkalife-pro.web.app/", html, "text/html", "utf-8", null);
         requestNotifPermission();
         scheduleOrderChecks();
+        UpdateChecker.check(this);
     }
 
     private void scheduleOrderChecks() {
