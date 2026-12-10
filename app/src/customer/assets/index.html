@@ -73,6 +73,12 @@ input:focus,select:focus{outline:2px solid var(--blue);border-color:var(--blue)}
       <option value="custom">Custom</option>
     </select>
     <div id="qtyCustomWrap" style="display:none"><label>Enter number of boxes (min 10)</label><input id="qtyCustom" type="number" min="10" placeholder="e.g. 15 (minimum 10)" oninput="qtyChange()"></div>
+    <label>Delivery</label>
+    <select id="whenSel" onchange="whenChange()">
+      <option value="now">Deliver now (as soon as possible)</option>
+      <option value="schedule">Schedule for a date</option>
+    </select>
+    <div id="dateWrap" style="display:none"><label>Delivery date</label><input id="delDate" type="date"></div>
   </div>
   <div class="card">
     <label>Company name</label><input id="name" placeholder="Company name">
@@ -107,6 +113,7 @@ function $(i){return document.getElementById(i);}
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function rupee(n){return "₹"+Number(n||0).toLocaleString('en-IN');}
 function fmt(ms){try{return new Date(ms).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});}catch(e){return "";}}
+function fmtD(ms){try{return new Date(ms).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});}catch(e){return "";}}
 function phoneKey(p){return String(p||"").replace(/\D/g,"")||"unknown";}
 function coKey(s){return (String(s||"").trim().toLowerCase().replace(/[^a-z0-9]+/g,"_"))||"unknown";}
 function dial(n){var num=String(n).replace(/[^0-9+]/g,"");if(window.AndroidApp&&AndroidApp.dial){AndroidApp.dial(num);}else{window.location.href="tel:"+num;}}
@@ -148,14 +155,18 @@ try{seenInv=JSON.parse(localStorage.getItem("alk_seen")||"{}");}catch(e){}
 function qtyChange(){var v=$("qtySel").value;if(v==="custom"){$("qtyCustomWrap").style.display="block";qty=Math.max(0,+($("qtyCustom").value||0));}else{$("qtyCustomWrap").style.display="none";qty=+v;}}
 function applyDefaultQty(q){q=+q||0;if([10,20,30,40,50].indexOf(q)>=0){$("qtySel").value=String(q);}else if(q>=10){$("qtySel").value="custom";$("qtyCustom").value=q;}else{$("qtySel").value="10";}qtyChange();}
 qtyChange();
+function whenChange(){$("dateWrap").style.display=$("whenSel").value==="schedule"?"block":"none";}
+(function(){var d=new Date();var t=d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2);var di=$("delDate");if(di)di.min=t;})();
 function orderMsg(t,isErr){var o=$("ok");o.textContent=t;o.classList.add("show");if(isErr){o.classList.add("err");}else{o.classList.remove("err");}}
 $("btn").onclick=function(){
   if(qty<10){orderMsg("Minimum order quantity is 10 boxes. Please enter 10 or more.",true);return;}
   var name=$("name").value.trim(),phone=$("phone").value.trim();
   if(!name){orderMsg("Please enter your company name.",true);return;}
   if(!/^[0-9]{10}$/.test(phone)){orderMsg("Please enter a valid 10-digit phone number.",true);return;}
+  var schedule=$("whenSel").value==="schedule",deliverDate="",deliverTs=0;
+  if(schedule){deliverDate=$("delDate").value;if(!deliverDate){orderMsg("Please choose a delivery date, or select Deliver now.",true);return;}deliverTs=Date.parse(deliverDate+"T00:00:00");}
   $("btn").disabled=true;$("btn").textContent="Sending...";
-  db.collection("orders").add({company:name,phone:phone,boxes:qty,item:"200ml Box (48 bottles)",status:"New",paid:false,customerPaid:false,invoiceSent:false,createdAt:Date.now()})
+  db.collection("orders").add({company:name,phone:phone,boxes:qty,item:"200ml Box (48 bottles)",status:"New",paid:false,customerPaid:false,invoiceSent:false,schedule:schedule,deliverDate:deliverDate,deliverTs:deliverTs,createdAt:Date.now()})
    .then(function(){try{localStorage.setItem("alk",JSON.stringify({name:name,phone:phone,lastQty:qty}));}catch(e){}setMyId(phone);watchReminderCfg();var o=$("ok");o.classList.remove("err");o.innerHTML="✓ Order placed! ALKALIFE PRO has been notified.";o.classList.add("show");applyDefaultQty(qty);$("btn").disabled=false;$("btn").textContent="Place order";watchMine();})
    .catch(function(){orderMsg("Could not send your order. Check your internet connection and try again.",true);$("btn").disabled=false;$("btn").textContent="Place order";});
 };
@@ -178,7 +189,8 @@ function renderMine(){
       }
     }
     var aw=(o.invoiceSent&&!o.paid&&o.customerPaid)?'<div class="await">✓ Payment reported — awaiting confirmation</div>':'';
-    return '<div class="card"><div class="row"><div><div class="nm">'+esc(o.boxes)+' box'+(o.boxes>1?'es':'')+'</div><div style="font-size:12px;color:var(--mute)">'+fmt(o.createdAt)+'</div></div>'+
+    var sch=(o.schedule&&o.deliverTs)?'<div style="font-size:12px;color:#0D9488;font-weight:700;margin-top:2px">📅 Scheduled for '+fmtD(o.deliverTs)+'</div>':'';
+    return '<div class="card"><div class="row"><div><div class="nm">'+esc(o.boxes)+' box'+(o.boxes>1?'es':'')+'</div><div style="font-size:12px;color:var(--mute)">'+fmt(o.createdAt)+'</div>'+sch+'</div>'+
       '<div style="text-align:right;display:flex;flex-direction:column;gap:4px;align-items:flex-end">'+st+' '+inv+' '+pd+'</div></div>'+(b?'<div class="acts">'+b+'</div>':'')+aw+'</div>';
   }).join("");
 }

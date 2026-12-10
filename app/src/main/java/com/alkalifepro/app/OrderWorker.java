@@ -154,7 +154,15 @@ public class OrderWorker extends Worker {
         String co = str(f, "company");
         long boxes = (long) num(f, "boxes");
         switch (kind) {
-            case 1: return co + " ordered " + boxes + " box" + (boxes == 1 ? "" : "es");
+            case 1: {
+                String s = "";
+                JSONObject sch = f.optJSONObject("schedule");
+                if (sch != null && sch.optBoolean("booleanValue", false)) {
+                    String dd = str(f, "deliverDate");
+                    if (dd.length() > 0) s = " (scheduled " + dd + ")";
+                }
+                return co + " ordered " + boxes + " box" + (boxes == 1 ? "" : "es") + s;
+            }
             case 2: return co + " reported a payment — please verify";
             case 3: return "Supplier accepted the order for " + co;
             case 4: return co + " — " + boxes + " box" + (boxes == 1 ? "" : "es") + ". Tap to accept.";
