@@ -179,7 +179,8 @@ function invoiceHtml(o){
 function savePdf(o){var h=invoiceHtml(o);if(window.AndroidApp&&AndroidApp.savePdf){AndroidApp.savePdf(h,esc(o.invNo));}else{var w=window.open("","_blank");if(w){w.document.write(h);w.document.close();}else{alert("Open in the app to save.");}}}
 
 function dialOwner(){dial("7330922689");}
-var qty=0, mine=[], firstMine=true, seenInv={};
+var qty=0, mine=[], firstMine=true, seenInv={}, lastOrderTime=0;
+try{lastOrderTime=+(localStorage.getItem("alk_lastorder")||0)||0;}catch(e){}
 function setMyId(p){try{if(window.AndroidApp&&AndroidApp.setMyId)AndroidApp.setMyId(p||"");}catch(e){}}
 try{var old=JSON.parse(localStorage.getItem("alk")||"{}");if(old.name)$("name").value=old.name;if(old.phone){$("phone").value=old.phone;setMyId(old.phone);}if(old.lastQty)applyDefaultQty(old.lastQty);if(old.name)watchReminderCfg();}catch(e){}
 try{seenInv=JSON.parse(localStorage.getItem("alk_seen")||"{}");}catch(e){}
@@ -210,9 +211,10 @@ $("btn").onclick=function(){
   if(!/^[0-9]{10}$/.test(phone)){orderMsg("Please enter a valid 10-digit phone number.",true);return;}
   var schedule=$("whenSel").value==="schedule",deliverDate="",deliverTs=0;
   if(schedule){deliverDate=$("delDate").value;if(!deliverDate){orderMsg("Please choose a delivery date, or select Deliver now.",true);return;}deliverTs=Date.parse(deliverDate+"T00:00:00");}
+  if(lastOrderTime&&(Date.now()-lastOrderTime)<10000){if(!confirm("You just placed an order a few seconds ago.\n\nDo you want to place ANOTHER order?")){return;}}
   $("btn").disabled=true;$("btn").textContent="Sending...";
   db.collection("orders").add({company:name,phone:phone,boxes:qty,item:"200ml Box (48 bottles)",status:"New",paid:false,customerPaid:false,invoiceSent:false,schedule:schedule,deliverDate:deliverDate,deliverTs:deliverTs,createdAt:Date.now()})
-   .then(function(){try{localStorage.setItem("alk",JSON.stringify({name:name,phone:phone,lastQty:qty}));}catch(e){}setMyId(phone);watchReminderCfg();var o=$("ok");o.classList.remove("err");o.innerHTML="✓ Order placed! ALKALIFE PRO has been notified.";o.classList.add("show");applyDefaultQty(qty);$("btn").disabled=false;$("btn").textContent="Place order";watchMine();})
+   .then(function(){lastOrderTime=Date.now();try{localStorage.setItem("alk_lastorder",String(lastOrderTime));}catch(e){}try{localStorage.setItem("alk",JSON.stringify({name:name,phone:phone,lastQty:qty}));}catch(e){}setMyId(phone);watchReminderCfg();var o=$("ok");o.classList.remove("err");o.innerHTML="✓ Order placed! ALKALIFE PRO has been notified.";o.classList.add("show");applyDefaultQty(qty);$("btn").disabled=false;$("btn").textContent="Place order";watchMine();})
    .catch(function(){orderMsg("Could not send your order. Check your internet connection and try again.",true);$("btn").disabled=false;$("btn").textContent="Place order";});
 };
 function renderMine(){
