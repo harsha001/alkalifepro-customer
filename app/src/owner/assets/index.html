@@ -84,6 +84,7 @@ input:focus,select:focus{outline:2px solid var(--blue);border-color:var(--blue)}
 </div>
 </div>
 <div class="scrim" id="scrim"><div class="sheet" id="sheet"></div></div>
+<input type="file" accept="application/pdf" id="stickerInput" style="display:none" onchange="onStickerPicked()">
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
@@ -181,8 +182,25 @@ function supOrderHtml(o){
     '<div class="foot">ALKALIFE PRO — Delivery Order</div></body></html>';
 }
 function saveSupPdf(o){var h=supOrderHtml(o);if(window.AndroidApp&&AndroidApp.savePdf){AndroidApp.savePdf(h,"DeliveryOrder");}else{var w=window.open("","_blank");if(w){w.document.write(h);w.document.close();}else{alert("Open in the app to save.");}}}
+function openStoredPdf(dataURL,filename){
+  if(!dataURL)return;
+  if(window.AndroidApp&&AndroidApp.savePdfFile){var i=dataURL.indexOf(",");AndroidApp.savePdfFile(i>=0?dataURL.slice(i+1):dataURL,filename||"sticker.pdf");return;}
+  try{var p=dataURL.split(",");var bin=atob(p[1]);var arr=new Uint8Array(bin.length);for(var k=0;k<bin.length;k++)arr[k]=bin.charCodeAt(k);var blob=new Blob([arr],{type:"application/pdf"});var url=URL.createObjectURL(blob);var w=window.open(url,"_blank");if(!w)window.location.href=url;}catch(e){try{window.open(dataURL,"_blank");}catch(e2){alert("Could not open the PDF.");}}
+}
 
-var first=true, orders=[], customers={}, callDefaults={}, supOrders={}, supFirst=true;
+var first=true, orders=[], customers={}, callDefaults={}, supOrders={}, supFirst=true, stickerDefaults={}, stickerTarget=null;
+db.collection("stickerDefaults").onSnapshot(function(s){stickerDefaults={};s.docs.forEach(function(d){stickerDefaults[d.id]=d.data();});},function(){});
+function hasSticker(key){return !!(stickerDefaults[key]&&stickerDefaults[key].pdf);}
+function pickSticker(key,company){stickerTarget={key:key,company:company};var si=$("stickerInput");si.value="";si.click();}
+function onStickerPicked(){var si=$("stickerInput");var f=si.files&&si.files[0];if(!f||!stickerTarget)return;var t=stickerTarget;
+  if(f.type&&f.type.indexOf("pdf")<0&&!/\.pdf$/i.test(f.name||"")){alert("Please choose a PDF file.");return;}
+  var fr=new FileReader();
+  fr.onload=function(){var d=fr.result;if(!d||d.length>1000000){alert("That PDF is too large. Please use a smaller PDF (under about 700 KB).");return;}
+    db.collection("stickerDefaults").doc(t.key).set({company:t.company,pdf:d,filename:f.name||"sticker.pdf",updatedAt:Date.now()}).then(function(){alert("✓ Sticker saved for "+t.company+".\nIt will be sent to the supplier with every order.");}).catch(function(){alert("Could not save. Try a smaller PDF or check your internet.");});};
+  fr.onerror=function(){alert("Could not read the file.");};
+  fr.readAsDataURL(f);}
+function removeSticker(key){if(!confirm("Remove the saved sticker for this customer?"))return;db.collection("stickerDefaults").doc(key).delete().then(function(){openCustomers();}).catch(function(){alert("Could not remove.");});}
+function viewSticker(key){var s=stickerDefaults[key];if(s&&s.pdf)openStoredPdf(s.pdf,s.filename);else alert("No sticker saved.");}
 db.collection("customers").onSnapshot(function(s){customers={};s.docs.forEach(function(d){customers[d.id]=d.data();});render();},function(){});
 db.collection("supplierOrders").onSnapshot(function(s){
   var prev=supOrders;supOrders={};s.docs.forEach(function(d){supOrders[d.id]=d.data();});
@@ -208,6 +226,8 @@ function sendSupplier(id){var o=null;for(var i=0;i<orders.length;i++){if(orders[
     '<textarea id="supAddr" rows="3" style="width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;font-size:14px;margin:4px 0 2px;box-sizing:border-box" placeholder="Enter address or paste a Google Maps link">'+esc(pre)+'</textarea>'+
     '<div style="font-size:12px;color:'+(fromCust?'#0D9488':'var(--mute)')+';margin-bottom:6px">'+(fromCust?'📍 Location shared by the customer — tap below to verify.':(pre?'Saved for '+esc(o.company)+' — edit if needed.':'Enter once, or ask the customer to tap "Share my location" in their app.'))+'</div>'+
     '<div class="acts"><button class="sm b-teal" onclick="openSupMap()">📍 Open in Maps (verify)</button></div>'+
+    '<div style="font-size:12px;color:'+(hasSticker(k)?'#0D9488':'var(--mute)')+';margin-top:6px">'+(hasSticker(k)?'📎 Sticker attached — it will be sent to the supplier with this order.':'📎 No sticker saved for this customer (optional). Add one from Customers → this customer.')+'</div>'+
+    (hasSticker(k)?'<div class="acts"><button class="sm b-violet" onclick="viewSticker(\''+k+'\')">👁 View sticker</button></div>':'')+
     '<div style="font-size:13px;color:var(--red);margin:8px 0 4px">🔒 The customer phone number will NOT be shared with the supplier.</div>'+
     '<button class="save" style="background:#0D9488" onclick="confirmSupplier(\''+id+'\')">Confirm &amp; send location to supplier</button>'+
     '<div class="acts"><button class="sm b-out" onclick="saveSupPdfOwner(\''+id+'\',true)">📄 Order PDF</button></div>'+
@@ -217,7 +237,7 @@ function openSupMap(){var v=(($("supAddr")&&$("supAddr").value)||"").trim();if(!
 function confirmSupplier(id){var o=null;for(var i=0;i<orders.length;i++){if(orders[i].id===id){o=orders[i];break;}}if(!o)return;
   var addr=(($("supAddr")&&$("supAddr").value)||"").trim();var k=coKey(o.company);
   if(addr){db.collection("addrDefaults").doc(k).set({company:o.company||"",address:addr,updatedAt:Date.now()}).catch(function(){});}
-  db.collection("supplierOrders").doc(id).set({company:o.company||"",product:"200ml Box (48 bottles)",boxes:o.boxes||0,address:addr,schedule:!!o.schedule,deliverTs:o.deliverTs||0,createdAt:o.createdAt||Date.now(),supStatus:"sent",sentAt:Date.now()}).then(function(){closeSheet();}).catch(function(){alert("Could not send to supplier. Check internet.");});}
+  db.collection("supplierOrders").doc(id).set({company:o.company||"",product:"200ml Box (48 bottles)",boxes:o.boxes||0,address:addr,schedule:!!o.schedule,deliverTs:o.deliverTs||0,sticker:hasSticker(k),createdAt:o.createdAt||Date.now(),supStatus:"sent",sentAt:Date.now()}).then(function(){closeSheet();}).catch(function(){alert("Could not send to supplier. Check internet.");});}
 function saveSupPdfOwner(id,useBox){var o=null;for(var i=0;i<orders.length;i++){if(orders[i].id===id){o=orders[i];break;}}if(!o)return;var addr=useBox?(($("supAddr")&&$("supAddr").value)||"").trim():((supOrders[id]&&supOrders[id].address)||defAddr(coKey(o.company)));saveSupPdf({company:o.company,boxes:o.boxes,address:addr,createdAt:o.createdAt,deliverTs:o.deliverTs});}
 function showBanner(t){var b=$("banner");b.textContent=t;b.classList.add("show");try{if(navigator.vibrate)navigator.vibrate([200,100,200]);}catch(e){}setTimeout(function(){b.classList.remove("show");},4000);}
 db.collection("callDefaults").onSnapshot(function(s){callDefaults={};s.docs.forEach(function(d){callDefaults[d.id]=d.data();});},function(){});
@@ -355,6 +375,12 @@ function custDetail(i){
     '<div style="font-size:12px;color:var(--mute);margin-top:4px">Customer gets a "check your stock" reminder this many days after each order.</div>'+
     '<div id="remSaved" style="display:none;font-size:12px;color:var(--green);font-weight:700;margin-top:6px">✓ Reminder saved</div>'+
     '<div class="acts"><button class="sm b-out" onclick="saveReminder('+i+')">Save reminder</button></div>'+
+    '<label style="margin-top:12px">Sticker PDF (sent to supplier with every order)</label>'+
+    '<div style="font-size:12px;color:var(--mute);margin-top:2px">'+(hasSticker(c.key)?'📎 Saved: '+esc((stickerDefaults[c.key]&&stickerDefaults[c.key].filename)||"sticker.pdf"):'Optional — upload once, reused for every order.')+'</div>'+
+    '<div class="acts">'+
+      '<button class="sm b-out" onclick="pickSticker(\''+c.key+'\',\''+esc(c.company).replace(/\x27/g,"")+'\')">📎 '+(hasSticker(c.key)?'Replace':'Upload')+' sticker</button>'+
+      (hasSticker(c.key)?'<button class="sm b-violet" onclick="viewSticker(\''+c.key+'\')">👁 View</button><button class="sm" style="flex:0 0 auto;min-width:0;background:#DC2626;color:#fff;padding:9px 12px" onclick="removeSticker(\''+c.key+'\')">🗑</button>':'')+
+    '</div>'+
     '<div class="acts"><button class="sm b-violet" onclick="editCustomer('+i+')">✏️ Edit name / Merge</button><button class="sm" style="background:#DC2626;color:#fff" onclick="deleteCustomer('+i+')">🗑 Delete customer</button></div>';
   var body=cos.length?cos.map(function(o){
     var inv=o.invoiceSent?' · '+rupee(o.invTotal)+(o.paid?' PAID':(o.customerPaid?' CLAIMED':' UNPAID')):'';

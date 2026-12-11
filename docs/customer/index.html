@@ -208,6 +208,11 @@ function supOrderHtml(o){
     '<div class="foot">ALKALIFE PRO — Delivery Order</div></body></html>';
 }
 function saveSupPdf(o){var h=supOrderHtml(o);if(window.AndroidApp&&AndroidApp.savePdf){AndroidApp.savePdf(h,"DeliveryOrder");}else{var w=window.open("","_blank");if(w){w.document.write(h);w.document.close();}else{alert("Open in the app to save.");}}}
+function openStoredPdf(dataURL,filename){
+  if(!dataURL)return;
+  if(window.AndroidApp&&AndroidApp.savePdfFile){var i=dataURL.indexOf(",");AndroidApp.savePdfFile(i>=0?dataURL.slice(i+1):dataURL,filename||"sticker.pdf");return;}
+  try{var p=dataURL.split(",");var bin=atob(p[1]);var arr=new Uint8Array(bin.length);for(var k=0;k<bin.length;k++)arr[k]=bin.charCodeAt(k);var blob=new Blob([arr],{type:"application/pdf"});var url=URL.createObjectURL(blob);var w=window.open(url,"_blank");if(!w)window.location.href=url;}catch(e){try{window.open(dataURL,"_blank");}catch(e2){alert("Could not open the PDF.");}}
+}
 
 function dialOwner(){dial("7330922689");}
 var qty=0, mine=[], firstMine=true, seenInv={}, lastOrderTime=0;

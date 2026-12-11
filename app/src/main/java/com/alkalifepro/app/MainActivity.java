@@ -194,6 +194,34 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void savePdfFile(final String base64, final String filename) {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    try {
+                        byte[] bytes = android.util.Base64.decode(base64, android.util.Base64.DEFAULT);
+                        java.io.File dir = new java.io.File(getExternalFilesDir(null), "updates");
+                        if (!dir.exists()) dir.mkdirs();
+                        String fn = (filename == null || filename.isEmpty()) ? "sticker.pdf" : filename.replaceAll("[^A-Za-z0-9._-]", "_");
+                        if (!fn.toLowerCase().endsWith(".pdf")) fn = fn + ".pdf";
+                        java.io.File out = new java.io.File(dir, fn);
+                        java.io.FileOutputStream fos = new java.io.FileOutputStream(out);
+                        fos.write(bytes);
+                        fos.close();
+                        Uri uri = (Build.VERSION.SDK_INT >= 24)
+                            ? androidx.core.content.FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".fileprovider", out)
+                            : Uri.fromFile(out);
+                        Intent i = new Intent(Intent.ACTION_VIEW);
+                        i.setDataAndType(uri, "application/pdf");
+                        i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        startActivity(i);
+                    } catch (Throwable t) {
+                        android.widget.Toast.makeText(MainActivity.this, "Could not open the PDF.", android.widget.Toast.LENGTH_LONG).show();
+                    }
+                }
+            });
+        }
+
+        @JavascriptInterface
         public void setReminderAt(final String millis) {
             try {
                 long v = 0;

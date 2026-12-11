@@ -179,6 +179,11 @@ function supOrderHtml(o){
     '<div class="foot">ALKALIFE PRO — Delivery Order</div></body></html>';
 }
 function saveSupPdf(o){var h=supOrderHtml(o);if(window.AndroidApp&&AndroidApp.savePdf){AndroidApp.savePdf(h,"DeliveryOrder");}else{var w=window.open("","_blank");if(w){w.document.write(h);w.document.close();}else{alert("Open in the app to save.");}}}
+function openStoredPdf(dataURL,filename){
+  if(!dataURL)return;
+  if(window.AndroidApp&&AndroidApp.savePdfFile){var i=dataURL.indexOf(",");AndroidApp.savePdfFile(i>=0?dataURL.slice(i+1):dataURL,filename||"sticker.pdf");return;}
+  try{var p=dataURL.split(",");var bin=atob(p[1]);var arr=new Uint8Array(bin.length);for(var k=0;k<bin.length;k++)arr[k]=bin.charCodeAt(k);var blob=new Blob([arr],{type:"application/pdf"});var url=URL.createObjectURL(blob);var w=window.open(url,"_blank");if(!w)window.location.href=url;}catch(e){try{window.open(dataURL,"_blank");}catch(e2){alert("Could not open the PDF.");}}
+}
 
 var first=true, sorders=[];
 function showBanner(t){var b=$("banner");b.textContent=t;b.classList.add("show");try{if(navigator.vibrate)navigator.vibrate([200,100,200]);}catch(e){}setTimeout(function(){b.classList.remove("show");},4000);}
@@ -190,7 +195,8 @@ function render(){
     var acc=o.supStatus==="accepted";
     var b=acc?'<button class="sm b-green" disabled>Accepted ✓</button>':'<button class="sm b-blue" onclick="accept(\''+o.id+'\')">✓ Accept order</button>';
     if(o.address)b+='<a class="sm b-teal" style="text-decoration:none" href="'+mapsLink(o.address)+'">📍 Open in Maps</a>';
-    b+='<button class="sm b-out" onclick="supPdf(\''+o.id+'\')">📄 PDF</button>';
+    b+='<button class="sm b-out" onclick="supPdf(\''+o.id+'\')">📄 Order PDF</button>';
+    if(o.sticker)b+='<button class="sm b-violet" onclick="supSticker(\''+o.id+'\')">📎 Sticker</button>';
     var ph=acc?'<span class="pill p-done">ACCEPTED</span>':'<span class="pill p-new">NEW</span>';
     return '<div class="card"><div class="row"><div><div class="nm">'+esc(o.company)+'</div>'+
       '<div style="font-size:13px;color:var(--mute)">200ml Box (48 bottles) &#183; '+esc(o.boxes)+' box'+(o.boxes>1?'es':'')+'</div>'+
@@ -202,6 +208,7 @@ function render(){
 }
 function accept(id){db.collection("supplierOrders").doc(id).update({supStatus:"accepted",acceptedAt:Date.now()}).catch(function(){alert("Could not accept. Check internet.");});}
 function supPdf(id){var o=null;for(var i=0;i<sorders.length;i++){if(sorders[i].id===id){o=sorders[i];break;}}if(o)saveSupPdf(o);}
+function supSticker(id){var o=null;for(var i=0;i<sorders.length;i++){if(sorders[i].id===id){o=sorders[i];break;}}if(!o)return;db.collection("stickerDefaults").doc(coKey(o.company)).get().then(function(d){if(d.exists&&d.data().pdf){openStoredPdf(d.data().pdf,d.data().filename);}else{alert("Sticker not found for this order.");}}).catch(function(){alert("Could not load sticker. Check internet.");});}
 db.collection("supplierOrders").onSnapshot(function(snap){
   $("conn").style.display="none";
   if(!first){snap.docChanges().forEach(function(ch){if(ch.type==="added"&&!ch.doc.metadata.hasPendingWrites){showBanner("🔔 New order from ALKALIFE PRO!");}});}
