@@ -221,6 +221,7 @@ function render(){
     if(!so)b+='<button class="sm b-teal" onclick="sendSupplier(\''+o.id+'\')">🚚 Send to supplier</button>';
     else if(so.supStatus==="accepted")b+='<button class="sm b-green" onclick="sendSupplier(\''+o.id+'\')">Supplier accepted ✓</button>';
     else b+='<button class="sm b-out" onclick="sendSupplier(\''+o.id+'\')">Sent to supplier ⏳</button>';
+    b+='<button class="sm" style="background:#DC2626;color:#fff" onclick="deleteOrder(\''+o.id+'\')">🗑 Delete</button>';
     var sch=(o.schedule&&o.deliverTs)?'<div style="font-size:13px;color:#0D9488;font-weight:800;margin-top:2px">📅 Scheduled for '+fmtD(o.deliverTs)+'</div>':'';
     return '<div class="card"><div class="row"><div><div class="nm">'+esc(o.company)+'</div>'+
       '<div style="font-size:13px;color:var(--mute)">'+esc(o.boxes)+' box'+(o.boxes>1?'es':'')+' &#183; '+esc(o.phone)+'</div>'+
@@ -231,6 +232,7 @@ function render(){
   }).join("");
 }
 function setStatus(id,s){var u={status:s};if(s==="Accepted")u.acceptedAtOwner=Date.now();db.collection("orders").doc(id).update(u).catch(function(){alert("Update failed.");});}
+function deleteOrder(id){if(!confirm("Delete this order? This cannot be undone.")){return;}var batch=db.batch();batch.delete(db.collection("orders").doc(id));if(supOrders[id])batch.delete(db.collection("supplierOrders").doc(id));batch.commit().catch(function(){alert("Could not delete. Check internet.");});}
 function setPaid(id,v){var u={paid:v};if(v)u.paidAt=Date.now();db.collection("orders").doc(id).update(u).catch(function(){alert("Update failed.");});}
 function unmarkPaid(id){if(confirm("Mark this order as UNPAID again?")){setPaid(id,false);}}
 function cleanupProofs(){
