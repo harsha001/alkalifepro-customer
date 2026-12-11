@@ -155,6 +155,30 @@ function invoiceHtml(o){
     '<div class="foot">Experience Pure Wellness with Every Sip</div></body></html>';
 }
 function savePdf(o){var h=invoiceHtml(o);if(window.AndroidApp&&AndroidApp.savePdf){AndroidApp.savePdf(h,esc(o.invNo));}else{var w=window.open("","_blank");if(w){w.document.write(h);w.document.close();}else{alert("Open in the app to save.");}}}
+function supOrderHtml(o){
+  var addr=o.address||"";var dt=o.sentAt||o.createdAt||Date.now();var sched=(o.deliverTs)?fmtD(o.deliverTs):"";
+  var mapsHtml=addr?('<div class="co" style="margin-top:4px"><a href="'+mapsLink(addr)+'" style="color:#0D9488;word-break:break-all">'+esc(addr)+'</a></div>'):'<div class="co" style="margin-top:4px;color:#94A3B8">(No delivery location provided)</div>';
+  return '<!DOCTYPE html><html><head><meta charset="utf-8"><style>'+
+    '@page{margin:14mm}body{font-family:Arial,sans-serif;color:#0F172A;font-size:13px;margin:0;padding:10px}'+
+    '.hd{display:flex;align-items:center;gap:12px;border-bottom:2px solid #0D9488;padding-bottom:10px}'+
+    '.hd img{height:50px}.co{font-size:12px;color:#475569;line-height:1.5}.co b{color:#0F766E;font-size:14px}'+
+    '.ti{color:#0F766E;font-size:20px;font-weight:800;text-align:right}'+
+    'table{width:100%;border-collapse:collapse;margin-top:16px}th{background:#0D9488;color:#fff;font-size:12px;padding:10px;text-align:left}td{padding:10px;border-bottom:1px solid #E2E8F0;font-size:14px}'+
+    '.box{margin-top:16px;border:1px solid #99F6E4;background:#F0FDFA;color:#0F766E;font-weight:700;border-radius:10px;padding:12px}'+
+    '.foot{margin-top:22px;text-align:center;color:#0D9488;font-style:italic}'+
+    '</style></head><body>'+
+    '<div class="hd"><img src="'+LOGO+'"><div class="co"><b>'+BIZ.name+'</b><br>'+BIZ.addr+'<br>Phone: '+BIZ.phone+'</div></div>'+
+    '<div style="display:flex;justify-content:space-between;margin-top:14px">'+
+      '<div><div class="co" style="font-weight:700;color:#64748B">DELIVER TO</div><div style="font-size:16px;font-weight:700">'+esc(o.company||"")+'</div>'+mapsHtml+'</div>'+
+      '<div style="text-align:right"><div class="ti">DELIVERY ORDER</div><div class="co">'+fmtD(dt)+'</div></div>'+
+    '</div>'+
+    (sched?'<div class="box">📅 Scheduled delivery: '+sched+'</div>':'')+
+    '<table><thead><tr><th>Item</th><th style="text-align:right">Quantity</th></tr></thead>'+
+    '<tbody><tr><td>200ml Box (48 bottles)</td><td style="text-align:right">'+esc(o.boxes||0)+' boxes</td></tr></tbody></table>'+
+    '<div class="co" style="margin-top:18px">Please deliver the above to the delivery location. Thank you.</div>'+
+    '<div class="foot">ALKALIFE PRO — Delivery Order</div></body></html>';
+}
+function saveSupPdf(o){var h=supOrderHtml(o);if(window.AndroidApp&&AndroidApp.savePdf){AndroidApp.savePdf(h,"DeliveryOrder");}else{var w=window.open("","_blank");if(w){w.document.write(h);w.document.close();}else{alert("Open in the app to save.");}}}
 
 var first=true, sorders=[];
 function showBanner(t){var b=$("banner");b.textContent=t;b.classList.add("show");try{if(navigator.vibrate)navigator.vibrate([200,100,200]);}catch(e){}setTimeout(function(){b.classList.remove("show");},4000);}
@@ -166,6 +190,7 @@ function render(){
     var acc=o.supStatus==="accepted";
     var b=acc?'<button class="sm b-green" disabled>Accepted ✓</button>':'<button class="sm b-blue" onclick="accept(\''+o.id+'\')">✓ Accept order</button>';
     if(o.address)b+='<a class="sm b-teal" style="text-decoration:none" href="'+mapsLink(o.address)+'">📍 Open in Maps</a>';
+    b+='<button class="sm b-out" onclick="supPdf(\''+o.id+'\')">📄 PDF</button>';
     var ph=acc?'<span class="pill p-done">ACCEPTED</span>':'<span class="pill p-new">NEW</span>';
     return '<div class="card"><div class="row"><div><div class="nm">'+esc(o.company)+'</div>'+
       '<div style="font-size:13px;color:var(--mute)">200ml Box (48 bottles) &#183; '+esc(o.boxes)+' box'+(o.boxes>1?'es':'')+'</div>'+
@@ -176,6 +201,7 @@ function render(){
   }).join("");
 }
 function accept(id){db.collection("supplierOrders").doc(id).update({supStatus:"accepted",acceptedAt:Date.now()}).catch(function(){alert("Could not accept. Check internet.");});}
+function supPdf(id){var o=null;for(var i=0;i<sorders.length;i++){if(sorders[i].id===id){o=sorders[i];break;}}if(o)saveSupPdf(o);}
 db.collection("supplierOrders").onSnapshot(function(snap){
   $("conn").style.display="none";
   if(!first){snap.docChanges().forEach(function(ch){if(ch.type==="added"&&!ch.doc.metadata.hasPendingWrites){showBanner("🔔 New order from ALKALIFE PRO!");}});}
