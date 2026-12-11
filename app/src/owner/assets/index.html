@@ -218,7 +218,7 @@ function sendSupplier(id){var o=null;for(var i=0;i<orders.length;i++){if(orders[
   if(so){var av=so.address||defAddr(k);$("sheet").innerHTML='<h3>Supplier order</h3>'+supRows(o)+
       (av?'<div style="font-size:13px;margin:6px 0"><b>📍 Delivery location sent:</b><br>'+esc(av)+'</div><div class="acts"><a class="sm b-teal" style="text-decoration:none" href="'+mapsLink(av)+'">📍 Open in Maps</a></div>':'')+
       '<div style="font-size:13px;color:'+(so.supStatus==="accepted"?"var(--green)":"var(--mute)")+';margin-top:8px">'+(so.supStatus==="accepted"?"✅ Supplier has accepted this order.":"⏳ Sent. Waiting for the supplier to accept.")+'</div>'+
-      '<button class="save" style="background:#0D9488" onclick="saveSupPdfOwner(\''+id+'\',false)">📄 Download / share order PDF</button>'+
+      (hasSticker(k)?'<div class="acts"><button class="sm b-violet" onclick="viewSticker(\''+k+'\')">📎 View sticker</button><button class="sm b-out" onclick="pickSticker(\''+k+'\',\''+esc(o.company).replace(/\x27/g,"")+'\')">Replace</button></div>':'<div class="acts"><button class="sm b-out" onclick="pickSticker(\''+k+'\',\''+esc(o.company).replace(/\x27/g,"")+'\')">📎 Upload sticker</button></div>')+
       '<button class="cancel" onclick="closeSheet()">Close</button>';$("scrim").classList.add("open");return;}
   var pre=defAddr(k);var fromCust=pre.indexOf("maps?q=")>-1;
   $("sheet").innerHTML='<h3>Send to supplier</h3>'+supRows(o)+
@@ -226,11 +226,11 @@ function sendSupplier(id){var o=null;for(var i=0;i<orders.length;i++){if(orders[
     '<textarea id="supAddr" rows="3" style="width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;font-size:14px;margin:4px 0 2px;box-sizing:border-box" placeholder="Enter address or paste a Google Maps link">'+esc(pre)+'</textarea>'+
     '<div style="font-size:12px;color:'+(fromCust?'#0D9488':'var(--mute)')+';margin-bottom:6px">'+(fromCust?'📍 Location shared by the customer — tap below to verify.':(pre?'Saved for '+esc(o.company)+' — edit if needed.':'Enter once, or ask the customer to tap "Share my location" in their app.'))+'</div>'+
     '<div class="acts"><button class="sm b-teal" onclick="openSupMap()">📍 Open in Maps (verify)</button></div>'+
-    '<div style="font-size:12px;color:'+(hasSticker(k)?'#0D9488':'var(--mute)')+';margin-top:6px">'+(hasSticker(k)?'📎 Sticker attached — it will be sent to the supplier with this order.':'📎 No sticker saved for this customer (optional). Add one from Customers → this customer.')+'</div>'+
-    (hasSticker(k)?'<div class="acts"><button class="sm b-violet" onclick="viewSticker(\''+k+'\')">👁 View sticker</button></div>':'')+
+    '<label style="margin-top:10px">Sticker PDF (sent to supplier with every order)</label>'+
+    '<div style="font-size:12px;color:'+(hasSticker(k)?'#0D9488':'var(--mute)')+';margin-top:2px">'+(hasSticker(k)?'📎 Saved: '+esc((stickerDefaults[k]&&stickerDefaults[k].filename)||"sticker.pdf")+' — will be sent with this order.':'Optional. Upload once; it is saved as default and sent with every order for this customer.')+'</div>'+
+    '<div class="acts"><button class="sm b-out" onclick="pickSticker(\''+k+'\',\''+esc(o.company).replace(/\x27/g,"")+'\')">📎 '+(hasSticker(k)?'Replace':'Upload')+' sticker from device</button>'+(hasSticker(k)?'<button class="sm b-violet" onclick="viewSticker(\''+k+'\')">👁 View</button>':'')+'</div>'+
     '<div style="font-size:13px;color:var(--red);margin:8px 0 4px">🔒 The customer phone number will NOT be shared with the supplier.</div>'+
-    '<button class="save" style="background:#0D9488" onclick="confirmSupplier(\''+id+'\')">Confirm &amp; send location to supplier</button>'+
-    '<div class="acts"><button class="sm b-out" onclick="saveSupPdfOwner(\''+id+'\',true)">📄 Order PDF</button></div>'+
+    '<button class="save" style="background:#0D9488" onclick="confirmSupplier(\''+id+'\')">Confirm &amp; send to supplier</button>'+
     '<button class="cancel" onclick="closeSheet()">Cancel</button>';
   $("scrim").classList.add("open");}
 function openSupMap(){var v=(($("supAddr")&&$("supAddr").value)||"").trim();if(!v){alert("No location yet. Ask the customer to share their location, or paste a Google Maps link.");return;}window.location.href=mapsLink(v);}

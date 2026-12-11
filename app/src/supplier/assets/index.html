@@ -195,8 +195,7 @@ function render(){
     var acc=o.supStatus==="accepted";
     var b=acc?'<button class="sm b-green" disabled>Accepted ✓</button>':'<button class="sm b-blue" onclick="accept(\''+o.id+'\')">✓ Accept order</button>';
     if(o.address)b+='<a class="sm b-teal" style="text-decoration:none" href="'+mapsLink(o.address)+'">📍 Open in Maps</a>';
-    b+='<button class="sm b-out" onclick="supPdf(\''+o.id+'\')">📄 Order PDF</button>';
-    if(o.sticker)b+='<button class="sm b-violet" onclick="supSticker(\''+o.id+'\')">📎 Sticker</button>';
+    if(o.sticker)b+='<button class="sm b-violet" onclick="supSticker(\''+o.id+'\')">📎 Sticker PDF</button>';
     var ph=acc?'<span class="pill p-done">ACCEPTED</span>':'<span class="pill p-new">NEW</span>';
     return '<div class="card"><div class="row"><div><div class="nm">'+esc(o.company)+'</div>'+
       '<div style="font-size:13px;color:var(--mute)">200ml Box (48 bottles) &#183; '+esc(o.boxes)+' box'+(o.boxes>1?'es':'')+'</div>'+
