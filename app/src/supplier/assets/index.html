@@ -158,12 +158,11 @@ function invoiceHtml(o){
 }
 function savePdf(o){var h=invoiceHtml(o);if(window.AndroidApp&&AndroidApp.savePdf){AndroidApp.savePdf(h,esc(o.invNo));}else{var w=window.open("","_blank");if(w){w.document.write(h);w.document.close();}else{alert("Open in the app to save.");}}}
 function shareInvoice(o){
-  var amt=o.invTotal||0;var h=invoiceHtml(o);
-  if(window.AndroidApp&&AndroidApp.sharePdf){AndroidApp.sharePdf(h,String(o.invNo||"ALKALIFE PRO Invoice"));return;}
-  var link=payPageUrl(amt,o.invNo);
+  var amt=o.invTotal||0;var link=payPageUrl(amt,o.invNo);
   var msg="Invoice "+(o.invNo||"")+" from "+BIZ.name+" — "+rupee(amt)+".\nTap to pay via UPI: "+link;
+  if(window.AndroidApp&&AndroidApp.shareText){AndroidApp.shareText(msg);return;}
   if(navigator.share){navigator.share({title:"ALKALIFE PRO Invoice",text:msg,url:link}).catch(function(){});return;}
-  var w=window.open("","_blank");if(w){w.document.write(h);w.document.close();}else{alert(msg);}
+  window.open("https://wa.me/?text="+encodeURIComponent(msg),"_blank");
 }
 function supOrderHtml(o){
   var addr=o.address||"";var dt=o.sentAt||o.createdAt||Date.now();var sched=(o.deliverTs)?fmtD(o.deliverTs):"";
