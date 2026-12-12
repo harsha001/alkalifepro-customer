@@ -200,6 +200,62 @@ function openStoredPdf(dataURL,filename){
 
 var first=true, orders=[], customers={}, callDefaults={}, supOrders={}, supFirst=true, stickerDefaults={}, stickerTarget=null;
 db.collection("stickerDefaults").onSnapshot(function(s){stickerDefaults={};s.docs.forEach(function(d){stickerDefaults[d.id]=d.data();});},function(){});
+// ---- Trash: deleted items are kept for 30 days and can be restored ----
+var TRASH_DAYS=30;
+function commitChunks(ops){ // ops: functions(batch) ; Firestore allows 500 writes per batch
+  var chunks=[],cur=[];ops.forEach(function(f){cur.push(f);if(cur.length>=400){chunks.push(cur);cur=[];}});if(cur.length)chunks.push(cur);
+  return chunks.reduce(function(p,ch){return p.then(function(){var b=db.batch();ch.forEach(function(f){f(b);});return b.commit();});},Promise.resolve());
+}
+function moveToTrash(items,label,type){
+  var group="g"+Date.now()+Math.random().toString(36).slice(2,7),now=Date.now();
+  return Promise.all(items.map(function(it){return db.collection(it.col).doc(it.id).get().then(function(snap){return snap.exists?{col:it.col,id:it.id,data:snap.data()}:null;});}))
+  .then(function(found){
+    var ops=[];
+    found.filter(Boolean).forEach(function(x){
+      ops.push(function(b){b.set(db.collection("trash").doc(),{group:group,label:label,type:type,col:x.col,docId:x.id,data:x.data,deletedAt:now});});
+      ops.push(function(b){b.delete(db.collection(x.col).doc(x.id));});
+    });
+    return commitChunks(ops);
+  });
+}
+function purgeOldTrash(){
+  var cutoff=Date.now()-TRASH_DAYS*86400000;
+  db.collection("trash").where("deletedAt","<",cutoff).get().then(function(qs){
+    var ops=[];qs.docs.forEach(function(d){ops.push(function(b){b.delete(d.ref);});});return commitChunks(ops);
+  }).catch(function(){});
+}
+setTimeout(purgeOldTrash,4000);
+function openTrash(){
+  $("sheet").innerHTML='<h3>🗑 Trash</h3><div class="empty">Loading…</div>';$("scrim").classList.add("open");
+  db.collection("trash").get().then(function(qs){
+    var groups={};
+    qs.docs.forEach(function(d){var t=d.data();var g=groups[t.group]||(groups[t.group]={group:t.group,label:t.label,type:t.type,deletedAt:t.deletedAt,n:0});g.n++;});
+    var list=Object.keys(groups).map(function(k){return groups[k];}).sort(function(a,b){return b.deletedAt-a.deletedAt;});
+    var rows=list.map(function(g){
+      var left=Math.max(0,Math.ceil((g.deletedAt+TRASH_DAYS*86400000-Date.now())/86400000));
+      var what=g.type==="customer"?"Customer":"Order";
+      return '<div class="card" style="margin-top:10px"><div class="nm" style="font-size:15px">'+esc(g.label)+'</div>'+
+        '<div style="font-size:12px;color:var(--mute)">'+what+' · deleted '+fmt(g.deletedAt)+' · '+left+' day'+(left!=1?'s':'')+' left</div>'+
+        '<div class="acts"><button class="sm b-green" onclick="restoreTrash(\''+g.group+'\')">↩ Restore</button>'+
+        '<button class="sm" style="flex:0 0 auto;min-width:0;background:#DC2626;color:#fff;padding:9px 12px" onclick="purgeTrash(\''+g.group+'\')">Delete forever</button></div></div>';
+    }).join("");
+    $("sheet").innerHTML='<h3>🗑 Trash</h3><div style="font-size:12px;color:var(--mute)">Deleted customers and orders are kept here for '+TRASH_DAYS+' days, then removed automatically.</div>'+
+      (list.length?rows:'<div class="empty">Trash is empty.</div>')+'<button class="cancel" onclick="openCustomers()">← Back to customers</button>';
+  }).catch(function(){$("sheet").innerHTML='<h3>🗑 Trash</h3><div class="empty">Could not load. Check internet.</div><button class="cancel" onclick="openCustomers()">← Back</button>';});
+}
+function restoreTrash(g){
+  db.collection("trash").where("group","==",g).get().then(function(qs){
+    var ops=[];
+    qs.docs.forEach(function(d){var t=d.data();ops.push(function(b){b.set(db.collection(t.col).doc(t.docId),t.data);});ops.push(function(b){b.delete(d.ref);});});
+    return commitChunks(ops);
+  }).then(function(){alert("Restored.");openTrash();}).catch(function(){alert("Could not restore. Check internet.");});
+}
+function purgeTrash(g){
+  if(!confirm("Delete this forever? It can't be restored after this."))return;
+  db.collection("trash").where("group","==",g).get().then(function(qs){
+    var ops=[];qs.docs.forEach(function(d){ops.push(function(b){b.delete(d.ref);});});return commitChunks(ops);
+  }).then(function(){openTrash();}).catch(function(){alert("Could not delete. Check internet.");});
+}
 function hasSticker(key){return !!(stickerDefaults[key]&&stickerDefaults[key].pdf);}
 function pickSticker(key,company){stickerTarget={key:key,company:company};var si=$("stickerInput");si.value="";si.click();}
 function onStickerPicked(){var si=$("stickerInput");var f=si.files&&si.files[0];if(!f||!stickerTarget)return;var t=stickerTarget;
@@ -291,7 +347,10 @@ function render(){
   }).join("");
 }
 function setStatus(id,s){var u={status:s};if(s==="Accepted")u.acceptedAtOwner=Date.now();db.collection("orders").doc(id).update(u).catch(function(){alert("Update failed.");});}
-function deleteOrder(id){if(!confirm("Delete this order? This cannot be undone.")){return;}var batch=db.batch();batch.delete(db.collection("orders").doc(id));if(supOrders[id])batch.delete(db.collection("supplierOrders").doc(id));batch.commit().catch(function(){alert("Could not delete. Check internet.");});}
+function deleteOrder(id){var o=null;for(var i=0;i<orders.length;i++){if(orders[i].id===id){o=orders[i];break;}}
+  if(!confirm("Move this order to Trash? You can restore it within 30 days (Customers → Trash).")){return;}
+  var label=(o?(o.company||"Order")+" · "+o.boxes+" box"+(o.boxes>1?"es":"")+" · "+fmt(o.createdAt):"Order");
+  moveToTrash([{col:"orders",id:id},{col:"supplierOrders",id:id}],label,"order").catch(function(){alert("Could not delete. Check internet.");});}
 function setPaid(id,v){var u={paid:v};if(v)u.paidAt=Date.now();db.collection("orders").doc(id).update(u).catch(function(){alert("Update failed.");});}
 function unmarkPaid(id){if(confirm("Mark this order as UNPAID again?")){setPaid(id,false);}}
 function cleanupProofs(){
@@ -336,7 +395,7 @@ function openCustomers(){
     return '<div class="crow"><button class="cn" onclick="custDetail('+i+')"><div class="nm" style="font-size:15px">'+esc(c.company)+'</div><div style="font-size:12px;color:var(--mute)">'+esc(num)+' · '+c.count+' order'+(c.count!=1?'s':'')+'</div></button>'+
       '<button class="sm b-green" style="flex:0 0 auto;min-width:0;padding:9px 12px" onclick="dialIdx('+i+')">📞 Call</button></div>';
   }).join("");
-  $("sheet").innerHTML='<h3>Customers</h3>'+(custList.length?rows:'<div class="empty">No customers yet.</div>')+'<button class="cancel" onclick="closeSheet()">Close</button>';
+  $("sheet").innerHTML='<h3>Customers</h3>'+(custList.length?rows:'<div class="empty">No customers yet.</div>')+'<button class="sm b-out" style="width:100%;margin-top:12px" onclick="openTrash()">🗑 Trash (restore deleted items)</button><button class="cancel" onclick="closeSheet()">Close</button>';
   $("scrim").classList.add("open");
 }
 function annToggleAll(){var cbs=document.querySelectorAll(".annChk");var on=$("annAll").checked;for(var i=0;i<cbs.length;i++)cbs[i].checked=on;}
@@ -432,13 +491,11 @@ function saveCustomerName(i){
 function deleteCustomer(i){
   var c=custList[i];if(!c)return;
   var affected=orders.filter(function(o){return coKey(o.company)===c.key;});
-  if(!confirm("Delete \""+c.company+"\" and all "+affected.length+" of their order(s)? This cannot be undone.")){return;}
-  var batch=db.batch();
-  affected.forEach(function(o){batch.delete(db.collection("orders").doc(o.id));if(supOrders[o.id])batch.delete(db.collection("supplierOrders").doc(o.id));});
-  batch.delete(db.collection("callDefaults").doc(c.key));
-  batch.delete(db.collection("addrDefaults").doc(c.key));
-  batch.delete(db.collection("reminderDays").doc(c.key));
-  batch.commit().then(function(){openCustomers();}).catch(function(){alert("Could not delete. Check internet.");});
+  if(!confirm("Move \""+c.company+"\" and all "+affected.length+" of their order(s) to Trash?\n\nYou can restore everything within 30 days (Customers → Trash).")){return;}
+  var items=[];
+  affected.forEach(function(o){items.push({col:"orders",id:o.id});items.push({col:"supplierOrders",id:o.id});});
+  ["callDefaults","addrDefaults","reminderDays"].forEach(function(col){items.push({col:col,id:c.key});});
+  moveToTrash(items,c.company+" ("+affected.length+" order"+(affected.length!=1?"s":"")+")","customer").then(function(){openCustomers();}).catch(function(){alert("Could not delete. Check internet.");});
 }
 function savePdfById(id){var o=null;for(var i=0;i<orders.length;i++){if(orders[i].id===id){o=orders[i];break;}}if(o)savePdf(o);}
 
