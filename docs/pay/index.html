@@ -37,5 +37,11 @@ function uri(scheme){var u=scheme+"pa="+encodeURIComponent(UPI)+"&pn="+encodeURI
 document.getElementById("paybtn").href=uri("upi://pay?");
 document.getElementById("pp").href=uri("phonepe://pay?");
 document.getElementById("gp").href=uri("tez://upi/pay?");
+// Android: open the UPI app straight away (buttons stay as a fallback).
+if(/Android/i.test(navigator.userAgent)){
+  document.getElementById("paybtn").textContent="Opening your UPI app…";
+  setTimeout(function(){location.href=uri("upi://pay?");},200);
+  setTimeout(function(){document.getElementById("paybtn").textContent="Pay via UPI";},2500);
+}
 </script>
 </body></html>
