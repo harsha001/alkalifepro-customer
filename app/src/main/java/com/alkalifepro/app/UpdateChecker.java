@@ -26,55 +26,82 @@ import java.net.URL;
 public class UpdateChecker {
     static final String API_LATEST =
         "https://api.github.com/repos/harsha001/alkalifepro-customer/releases/latest";
-    static final long CHECK_EVERY_MS = 3L * 60 * 60 * 1000; // at most every 3h
+    static final String REPO = "https://github.com/harsha001/alkalifepro-customer";
+    static final long MIN_GAP_MS = 60L * 1000; // don't re-check within 1 minute
+    static long lastCheck = 0;
+    static boolean dialogOpen = false;
 
+    /** Call every time the app comes to the screen (onResume). */
     public static void check(final Activity act) {
-        try {
-            SharedPreferences p = act.getSharedPreferences("alk_update", Context.MODE_PRIVATE);
-            long last = p.getLong("lastCheck", 0);
-            if (System.currentTimeMillis() - last < CHECK_EVERY_MS) return;
-            p.edit().putLong("lastCheck", System.currentTimeMillis()).apply();
-        } catch (Throwable ignored) {}
+        long now = System.currentTimeMillis();
+        if (dialogOpen || now - lastCheck < MIN_GAP_MS) return;
+        lastCheck = now;
 
         new Thread(new Runnable() {
             public void run() {
                 try {
-                    HttpURLConnection c = (HttpURLConnection) new URL(API_LATEST).openConnection();
-                    c.setRequestProperty("Accept", "application/vnd.github+json");
-                    c.setConnectTimeout(15000);
-                    c.setReadTimeout(20000);
-                    if (c.getResponseCode() != 200) { c.disconnect(); return; }
-                    BufferedReader br = new BufferedReader(new InputStreamReader(c.getInputStream(), "UTF-8"));
-                    StringBuilder sb = new StringBuilder();
-                    String line;
-                    while ((line = br.readLine()) != null) sb.append(line);
-                    br.close();
-                    c.disconnect();
-
-                    JSONObject rel = new JSONObject(sb.toString());
-                    String tag = rel.optString("tag_name", ""); // e.g. v2.43
-                    int latest = parseBuild(tag);
-                    if (latest <= 0 || latest <= BuildConfig.VERSION_CODE) return;
-
                     String flavor = BuildConfig.FLAVOR; // customer / owner / supplier
+                    String tag = latestTagViaRedirect();
                     String url = "";
-                    JSONArray assets = rel.optJSONArray("assets");
-                    if (assets != null) {
-                        for (int i = 0; i < assets.length(); i++) {
-                            JSONObject a = assets.optJSONObject(i);
-                            if (a == null) continue;
-                            String nm = a.optString("name", "").toLowerCase();
-                            if (nm.contains(flavor) && nm.endsWith(".apk")) {
-                                url = a.optString("browser_download_url", "");
-                                break;
-                            }
-                        }
+                    if (tag.length() > 0) {
+                        url = REPO + "/releases/download/" + tag + "/ALKALIFE-PRO-" + flavor + ".apk";
+                    } else {
+                        String[] r = latestViaApi(flavor);
+                        tag = r[0]; url = r[1];
                     }
-                    if (url.length() == 0) return;
+                    int latest = parseBuild(tag);
+                    if (latest <= 0 || latest <= BuildConfig.VERSION_CODE || url.length() == 0) return;
                     promptUpdate(act, latest, url);
                 } catch (Throwable ignored) {}
             }
         }).start();
+    }
+
+    // github.com/<repo>/releases/latest redirects to .../releases/tag/vX.Y (no API rate limit).
+    static String latestTagViaRedirect() {
+        try {
+            HttpURLConnection c = (HttpURLConnection) new URL(REPO + "/releases/latest").openConnection();
+            c.setInstanceFollowRedirects(false);
+            c.setRequestMethod("HEAD");
+            c.setConnectTimeout(10000);
+            c.setReadTimeout(10000);
+            int code = c.getResponseCode();
+            String loc = c.getHeaderField("Location");
+            c.disconnect();
+            if (code >= 300 && code < 400 && loc != null && loc.contains("/tag/")) {
+                return loc.substring(loc.lastIndexOf("/tag/") + 5).trim();
+            }
+        } catch (Throwable ignored) {}
+        return "";
+    }
+
+    static String[] latestViaApi(String flavor) {
+        try {
+            HttpURLConnection c = (HttpURLConnection) new URL(API_LATEST).openConnection();
+            c.setRequestProperty("Accept", "application/vnd.github+json");
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(20000);
+            if (c.getResponseCode() != 200) { c.disconnect(); return new String[]{"", ""}; }
+            BufferedReader br = new BufferedReader(new InputStreamReader(c.getInputStream(), "UTF-8"));
+            StringBuilder sb = new StringBuilder();
+            String line;
+            while ((line = br.readLine()) != null) sb.append(line);
+            br.close();
+            c.disconnect();
+            JSONObject rel = new JSONObject(sb.toString());
+            String tag = rel.optString("tag_name", "");
+            JSONArray assets = rel.optJSONArray("assets");
+            if (assets != null) {
+                for (int i = 0; i < assets.length(); i++) {
+                    JSONObject a = assets.optJSONObject(i);
+                    if (a == null) continue;
+                    String nm = a.optString("name", "").toLowerCase();
+                    if (nm.contains(flavor) && nm.endsWith(".apk"))
+                        return new String[]{tag, a.optString("browser_download_url", "")};
+                }
+            }
+        } catch (Throwable ignored) {}
+        return new String[]{"", ""};
     }
 
     static int parseBuild(String tag) {
@@ -92,15 +119,24 @@ public class UpdateChecker {
             public void run() {
                 try {
                     if (act.isFinishing()) return;
-                    new AlertDialog.Builder(act)
+                    if (dialogOpen) return;
+                    dialogOpen = true;
+                    AlertDialog d = new AlertDialog.Builder(act)
                         .setTitle("Update available")
-                        .setMessage("A newer version of the ALKALIFE PRO app is available. Update now?")
-                        .setCancelable(true)
+                        .setMessage("A new version of the ALKALIFE PRO app is ready (version 2." + latest
+                            + "; you have 2." + BuildConfig.VERSION_CODE + ").\n\nUpdate now to get the latest changes.")
+                        .setCancelable(false)
                         .setPositiveButton("Update", new android.content.DialogInterface.OnClickListener() {
-                            public void onClick(android.content.DialogInterface d, int w) { downloadAndInstall(act, url); }
+                            public void onClick(android.content.DialogInterface d, int w) { dialogOpen = false; downloadAndInstall(act, url); }
                         })
-                        .setNegativeButton("Later", null)
-                        .show();
+                        .setNegativeButton("Later", new android.content.DialogInterface.OnClickListener() {
+                            public void onClick(android.content.DialogInterface d, int w) { dialogOpen = false; }
+                        })
+                        .create();
+                    d.setOnDismissListener(new android.content.DialogInterface.OnDismissListener() {
+                        public void onDismiss(android.content.DialogInterface x) { dialogOpen = false; }
+                    });
+                    d.show();
                 } catch (Throwable ignored) {}
             }
         });

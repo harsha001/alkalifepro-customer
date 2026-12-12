@@ -79,6 +79,12 @@ public class MainActivity extends Activity {
         web.loadDataWithBaseURL("https://alkalife-pro.web.app/", html, "text/html", "utf-8", null);
         requestNotifPermission();
         scheduleOrderChecks();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // Check GitHub for a newer version every time the app is opened / brought back.
         UpdateChecker.check(this);
     }
 
