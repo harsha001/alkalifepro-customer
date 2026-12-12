@@ -100,6 +100,8 @@ var LOGO=document.querySelector('header img').src;
 var BIZ={name:"ALKALIFE PRO",addr:"401, Vaishnavi Apartments, Kondapur, Hyderabad",phone:"73309 22689",gst:"36JBKPK5470A1ZL",email:"alkalifepro@gmail.com",bank:"IndusInd Bank",acc:"252042612821",ifsc:"INDB0001522",upi:"7330922689@ptyes",signatory:"Harsha Vardhan"};
 function upiUri(amount){var u="upi://pay?pa="+encodeURIComponent(BIZ.upi)+"&pn="+encodeURIComponent(BIZ.name)+"&cu=INR";var a=+amount;if(a>0)u+="&am="+a.toFixed(2);return u;}
 function appUpi(scheme,amount){var u=scheme+"pa="+encodeURIComponent(BIZ.upi)+"&pn="+encodeURIComponent(BIZ.name)+"&cu=INR";var a=+amount;if(a>0)u+="&am="+a.toFixed(2);return u;}
+var PAY_PAGE="https://raw.githack.com/harsha001/alkalifepro-customer/main/docs/pay/index.html";
+function payPageUrl(amount,inv){var u=PAY_PAGE+"?am="+(+amount||0).toFixed(2);if(inv)u+="&inv="+encodeURIComponent(inv);return u;}
 function upiPay(amount){if(window.AndroidApp&&AndroidApp.pay){AndroidApp.pay(upiUri(amount));return;}payPreferred(amount);}
 // iPhone/web: open PhonePe; if not installed, open Google Pay.
 function payPreferred(amount){
@@ -152,12 +154,20 @@ function invoiceHtml(o){
     '<table><thead><tr><th>Item</th><th>Qty</th><th>Rate</th><th style="text-align:right">Amount</th></tr></thead>'+
     '<tbody><tr><td>200ml Box (48 bottles)</td><td>'+o.boxes+'</td><td>'+rupee(o.invRate)+'</td><td style="text-align:right">'+rupee(o.invBase)+'</td></tr></tbody></table>'+
     '<div class="tot"><div>Taxable value: '+rupee(o.invBase)+'</div><div>CGST '+half+'%: '+rupee(cgst)+'</div><div>SGST '+half+'%: '+rupee(sgst)+'</div><div class="g">Total: '+rupee(o.invTotal)+'</div><div style="margin-top:4px">'+(o.paid?"PAID":"UNPAID")+'</div></div>'+
-    '<div class="pay"><div class="pd">Pay via any UPI app (GPay / PhonePe / Paytm)<br>UPI ID: <a href="'+upiUri(amt)+'" class="uid" onclick="try{if(window.AndroidApp&&AndroidApp.pay){AndroidApp.pay(this.href);return false;}if(parent&&parent.upiPay){parent.upiPay('+amt+');return false;}}catch(e){}">'+BIZ.upi+'</a></div><a href="'+upiUri(amt)+'" class="paybtn" onclick="try{if(window.AndroidApp&&AndroidApp.pay){AndroidApp.pay(this.href);return false;}if(parent&&parent.upiPay){parent.upiPay('+amt+');return false;}}catch(e){}">Pay '+rupee(amt)+'</a></div>'+
+    '<div class="pay"><div class="pd">Pay via any UPI app (GPay / PhonePe / Paytm)<br>UPI ID: <a href="'+payPageUrl(amt,o.invNo)+'" class="uid" onclick="try{if(window.AndroidApp&&AndroidApp.pay){AndroidApp.pay(\''+upiUri(amt)+'\');return false;}if(parent&&parent.upiPay){parent.upiPay('+amt+');return false;}}catch(e){}">'+BIZ.upi+'</a></div><a href="'+payPageUrl(amt,o.invNo)+'" class="paybtn" onclick="try{if(window.AndroidApp&&AndroidApp.pay){AndroidApp.pay(\''+upiUri(amt)+'\');return false;}if(parent&&parent.upiPay){parent.upiPay('+amt+');return false;}}catch(e){}">Pay '+rupee(amt)+'</a></div>'+
     '<div class="bank">Bank: '+BIZ.bank+' &#183; A/C: '+BIZ.acc+' &#183; IFSC: '+BIZ.ifsc+' &#183; UPI: '+BIZ.upi+'</div>'+
     '<div class="sign">For '+BIZ.name+'<br><br><b>'+BIZ.signatory+'</b><br>Authorized Signatory</div>'+
     '<div class="foot">Experience Pure Wellness with Every Sip</div></body></html>';
 }
 function savePdf(o){var h=invoiceHtml(o);if(window.AndroidApp&&AndroidApp.savePdf){AndroidApp.savePdf(h,esc(o.invNo));}else{var w=window.open("","_blank");if(w){w.document.write(h);w.document.close();}else{alert("Open in the app to save.");}}}
+function shareInvoice(o){
+  var amt=o.invTotal||0;var h=invoiceHtml(o);
+  if(window.AndroidApp&&AndroidApp.sharePdf){AndroidApp.sharePdf(h,String(o.invNo||"ALKALIFE PRO Invoice"));return;}
+  var link=payPageUrl(amt,o.invNo);
+  var msg="Invoice "+(o.invNo||"")+" from "+BIZ.name+" — "+rupee(amt)+".\nTap to pay via UPI: "+link;
+  if(navigator.share){navigator.share({title:"ALKALIFE PRO Invoice",text:msg,url:link}).catch(function(){});return;}
+  var w=window.open("","_blank");if(w){w.document.write(h);w.document.close();}else{alert(msg);}
+}
 function supOrderHtml(o){
   var addr=o.address||"";var dt=o.sentAt||o.createdAt||Date.now();var sched=(o.deliverTs)?fmtD(o.deliverTs):"";
   var mapsHtml=addr?('<div class="co" style="margin-top:4px"><a href="'+mapsLink(addr)+'" style="color:#0D9488;word-break:break-all">'+esc(addr)+'</a></div>'):'<div class="co" style="margin-top:4px;color:#94A3B8">(No delivery location provided)</div>';

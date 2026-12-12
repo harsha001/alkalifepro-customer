@@ -7,8 +7,12 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.CancellationSignal;
+import android.os.ParcelFileDescriptor;
+import android.print.PageRange;
 import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
+import android.print.PrintDocumentInfo;
 import android.print.PrintManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
@@ -23,6 +27,7 @@ import java.io.ByteArrayOutputStream;
 public class MainActivity extends Activity {
     private WebView web;
     private WebView printWeb;
+    private WebView shareWeb;
     private ValueCallback<Uri[]> filePathCallback;
     private static final int FILE_CHOOSER_REQ = 10001;
 
@@ -236,6 +241,88 @@ public class MainActivity extends Activity {
                 public void run() { openUpi(upiUrl); }
             });
         }
+
+        @JavascriptInterface
+        public void sharePdf(final String html, final String jobName) {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    shareWeb = new WebView(MainActivity.this);
+                    shareWeb.setWebViewClient(new WebViewClient() {
+                        @Override
+                        public void onPageFinished(WebView view, String url) {
+                            view.postDelayed(new Runnable() {
+                                public void run() { exportAndShare(view, jobName); }
+                            }, 350);
+                        }
+                    });
+                    shareWeb.loadDataWithBaseURL("https://alkalife-pro.web.app/", html, "text/html", "utf-8", null);
+                }
+            });
+        }
+    }
+
+    private void exportAndShare(final WebView view, final String jobName) {
+        try {
+            final String name = (jobName == null || jobName.isEmpty())
+                ? "ALKALIFE_PRO_Invoice" : jobName.replaceAll("[^A-Za-z0-9._-]", "_");
+            final PrintDocumentAdapter adapter = view.createPrintDocumentAdapter(name);
+            final PrintAttributes attrs = new PrintAttributes.Builder()
+                .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
+                .setResolution(new PrintAttributes.Resolution("pdf", "pdf", 300, 300))
+                .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
+                .build();
+            final java.io.File dir = new java.io.File(getExternalFilesDir(null), "invoices");
+            if (!dir.exists()) dir.mkdirs();
+            final java.io.File outFile = new java.io.File(dir, name + ".pdf");
+            adapter.onLayout(null, attrs, null, new PrintDocumentAdapter.LayoutResultCallback() {
+                @Override
+                public void onLayoutFinished(PrintDocumentInfo info, boolean changed) {
+                    try {
+                        final ParcelFileDescriptor pfd = ParcelFileDescriptor.open(outFile,
+                            ParcelFileDescriptor.MODE_CREATE | ParcelFileDescriptor.MODE_READ_WRITE | ParcelFileDescriptor.MODE_TRUNCATE);
+                        adapter.onWrite(new PageRange[]{PageRange.ALL_PAGES}, pfd, new CancellationSignal(),
+                            new PrintDocumentAdapter.WriteResultCallback() {
+                                @Override
+                                public void onWriteFinished(PageRange[] pages) {
+                                    try { pfd.close(); } catch (Exception ignored) {}
+                                    shareFile(outFile);
+                                }
+                                @Override
+                                public void onWriteFailed(CharSequence error) {
+                                    try { pfd.close(); } catch (Exception ignored) {}
+                                    toast("Could not create the invoice PDF.");
+                                }
+                            });
+                    } catch (Exception e) { toast("Could not create the invoice PDF."); }
+                }
+                @Override
+                public void onLayoutFailed(CharSequence error) { toast("Could not create the invoice PDF."); }
+            }, null);
+        } catch (Throwable t) { toast("Could not create the invoice PDF."); }
+    }
+
+    private void shareFile(java.io.File f) {
+        try {
+            Uri uri = (Build.VERSION.SDK_INT >= 24)
+                ? androidx.core.content.FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".fileprovider", f)
+                : Uri.fromFile(f);
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType("application/pdf");
+            send.putExtra(Intent.EXTRA_STREAM, uri);
+            send.putExtra(Intent.EXTRA_TEXT, "Invoice from ALKALIFE PRO. Tap the Pay button in the PDF to pay via UPI.");
+            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            try { Intent wa = new Intent(send); wa.setPackage("com.whatsapp"); startActivity(wa); return; } catch (Exception e) {}
+            try { Intent wab = new Intent(send); wab.setPackage("com.whatsapp.w4b"); startActivity(wab); return; } catch (Exception e) {}
+            Intent chooser = Intent.createChooser(send, "Share invoice");
+            chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(chooser);
+        } catch (Throwable t) { toast("Could not share the invoice."); }
+    }
+
+    private void toast(final String msg) {
+        runOnUiThread(new Runnable() {
+            public void run() { android.widget.Toast.makeText(MainActivity.this, msg, android.widget.Toast.LENGTH_LONG).show(); }
+        });
     }
 
     private String readAsset(String name) {
