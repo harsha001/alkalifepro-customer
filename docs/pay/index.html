@@ -42,9 +42,35 @@ function rupee(n){return "\u20B9"+Number(n||0).toLocaleString('en-IN');}
 document.getElementById("amt").textContent=am>0?rupee(am):"Enter in UPI app";
 if(inv)document.getElementById("inv").textContent="Invoice "+inv;
 function uri(scheme){var u=scheme+"pa="+encodeURIComponent(UPI)+"&pn="+encodeURIComponent(PN)+"&cu=INR";if(am>0)u+="&am="+am.toFixed(2);if(inv)u+="&tn="+encodeURIComponent("Invoice "+inv);return u;}
-document.getElementById("paybtn").href=uri("upi://pay?");
-document.getElementById("pp").href=uri("phonepe://pay?");
-document.getElementById("gp").href=uri("tez://upi/pay?");
+// Each tap tries Android "intent:" links first (in-app browsers like Adobe hand
+// these to Android), then the plain UPI link. Nothing runs until a tap.
+function q2(){var u=uri("upi://pay?");return u.slice(u.indexOf("?")+1);}
+function intentUrl(pkg){return "intent://pay?"+q2()+"#Intent;scheme=upi;"+(pkg?"package="+pkg+";":"")+"end";}
+var PLANS={
+  paybtn:[intentUrl(""),uri("upi://pay?")],
+  pp:[intentUrl("com.phonepe.app"),uri("phonepe://pay?"),uri("upi://pay?")],
+  gp:[intentUrl("com.google.android.apps.nbu.paisa.user"),uri("tez://upi/pay?"),uri("upi://pay?")]
+};
+var IOS=/iPhone|iPad|iPod/i.test(navigator.userAgent);
+function launch(id){
+  var list=IOS?PLANS[id].slice(1):PLANS[id].slice(0);
+  var left=false;function g(){left=true;}
+  document.addEventListener("visibilitychange",function(){if(document.hidden)g();},{once:true});
+  window.addEventListener("blur",g,{once:true});
+  window.addEventListener("pagehide",g,{once:true});
+  var i=0;
+  (function next(){
+    if(left||document.hidden||i>=list.length)return;
+    var u=list[i++];
+    try{location.href=u;}catch(e){}
+    setTimeout(next,900);
+  })();
+}
+["paybtn","pp","gp"].forEach(function(id){
+  var el=document.getElementById(id);
+  el.href=PLANS[id][IOS?1:0];
+  el.addEventListener("click",function(e){e.preventDefault();launch(id);});
+});
 var UA=navigator.userAgent||"";
 var inApp=/; wv\)/.test(UA)||/Adobe|Acrobat|FBAN|FBAV|Instagram/i.test(UA);
 function showHelp(){document.getElementById("help").style.display="block";}
