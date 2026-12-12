@@ -28,7 +28,7 @@
   <div class="inv" id="inv"></div>
   <a class="btn" id="paybtn" href="#">Pay via UPI</a>
   <div class="alt"><a id="pp" href="#">PhonePe</a><a id="gp" href="#">Google Pay</a></div>
-  <div class="help" id="help"><b>Payment apps can't open from inside this PDF app.</b><br>Tap <b>&#8942;</b> (top right) &rarr; <b>Open in browser / Chrome</b>, then tap Pay.<br>Or copy the UPI ID and amount below and pay in GPay / PhonePe / Paytm.</div>
+  <div class="help" id="help"><b>No payment app opened?</b><br>Tap <b>&#8942;</b> (top right) &rarr; <b>Open in browser / Chrome</b>, then tap Pay.<br>Or copy the UPI ID and amount below and pay in GPay / PhonePe / Paytm.</div>
   <div class="uid">UPI ID: 7330922689@ptyes</div>
   <div class="cp"><button id="cpu" type="button">Copy UPI ID</button><button id="cpa" type="button">Copy amount</button></div>
   <div class="ok" id="ok">Copied!</div>
@@ -60,14 +60,9 @@ document.getElementById("cpa").onclick=function(){copy(am>0?am.toFixed(2):"");};
 function watch(){var left=false;function g(){left=true;}
   document.addEventListener("visibilitychange",function(){if(document.hidden)g();},{once:true});
   window.addEventListener("blur",g,{once:true});
-  setTimeout(function(){if(!left&&!document.hidden)showHelp();},1500);}
+  setTimeout(function(){if(!left&&!document.hidden)showHelp();},3500);}
 ["paybtn","pp","gp"].forEach(function(id){document.getElementById(id).addEventListener("click",watch);});
 var uidEl=document.querySelector(".uid");uidEl.style.cursor="pointer";uidEl.onclick=function(){copy(UPI);};
-if(inApp){showHelp();}
-else if(/Android/i.test(UA)){
-  document.getElementById("paybtn").textContent="Opening your UPI app…";
-  setTimeout(function(){location.href=uri("upi://pay?");},200);
-  setTimeout(function(){document.getElementById("paybtn").textContent="Pay via UPI";},2500);
-}
+// No automatic launch: PDF-app browsers (Adobe) only open payment apps on a real tap.
 </script>
 </body></html>
