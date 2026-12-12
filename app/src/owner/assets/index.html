@@ -455,7 +455,11 @@ function calcInv(boxes){
 }
 function openInvoice(id){
   var o=null;for(var i=0;i<orders.length;i++){if(orders[i].id===id){o=orders[i];break;}}if(!o)return;
-  var c=customers[phoneKey(o.phone)]||{};var pct=c.gstPct||5;var preset=(pct==5||pct==9||pct==18)?String(pct):"custom";
+  var c0=customers[phoneKey(o.phone)]||{};
+  // Saved details are per phone; only reuse name/address/GSTIN if they belong to THIS order's company.
+  var same=!o.company||!c0.company||coKey(c0.company)===coKey(o.company);
+  var c={company:o.company||c0.company,addr:same?c0.addr:"",gstin:same?c0.gstin:"",rate:c0.rate,gstPct:c0.gstPct};
+  var pct=c.gstPct||5;var preset=(pct==5||pct==9||pct==18)?String(pct):"custom";
   var prefillTotal=c.rate?Math.round(c.rate*o.boxes*(1+pct/100)):"";
   var opts=['5','9','18'].map(function(p){return '<option value="'+p+'" '+(preset===p?'selected':'')+'>'+p+'%</option>';}).join("")+'<option value="custom" '+(preset==="custom"?'selected':'')+'>Custom</option>';
   var h='<h3>Invoice — '+esc(o.company)+'</h3><div style="font-size:12px;color:var(--mute)">Details saved once, reused next time.</div>'+
