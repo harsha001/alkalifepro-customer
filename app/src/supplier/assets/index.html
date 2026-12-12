@@ -97,7 +97,7 @@ var LOGO=(document.querySelector('header img[alt="ALKALIFE PRO"]')||document.que
 var BIZ={name:"ALKALIFE PRO",addr:"401, Vaishnavi Apartments, Kondapur, Hyderabad",phone:"73309 22689",gst:"36JBKPK5470A1ZL",email:"alkalifepro@gmail.com",bank:"IndusInd Bank",acc:"252042612821",ifsc:"INDB0001522",upi:"7330922689@ptyes",signatory:"Harsha Vardhan"};
 function upiUri(amount){var u="upi://pay?pa="+encodeURIComponent(BIZ.upi)+"&pn="+encodeURIComponent(BIZ.name)+"&cu=INR";var a=+amount;if(a>0)u+="&am="+a.toFixed(2);return u;}
 function appUpi(scheme,amount){var u=scheme+"pa="+encodeURIComponent(BIZ.upi)+"&pn="+encodeURIComponent(BIZ.name)+"&cu=INR";var a=+amount;if(a>0)u+="&am="+a.toFixed(2);return u;}
-var PAY_PAGE="https://raw.githack.com/harsha001/alkalifepro-customer/main/docs/pay/index.html";
+var PAY_PAGE="https://harsha001.github.io/alkalifepro-customer/pay/";
 function payPageUrl(amount,inv){var u=PAY_PAGE+"?am="+(+amount||0).toFixed(2);if(inv)u+="&inv="+encodeURIComponent(inv);return u;}
 function upiPay(amount){if(window.AndroidApp&&AndroidApp.pay){AndroidApp.pay(upiUri(amount));return;}payPreferred(amount);}
 // iPhone/web: open PhonePe; if not installed, open Google Pay.
