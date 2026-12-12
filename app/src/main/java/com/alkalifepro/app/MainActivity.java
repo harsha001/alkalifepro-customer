@@ -67,6 +67,7 @@ public class MainActivity extends Activity {
                 String u = request.getUrl().toString();
                 if (u.startsWith("tel:")) { openDial(u); return true; }
                 if (u.startsWith("upi:")) { openUpi(u); return true; }
+                if (u.startsWith("whatsapp:") || u.contains("wa.me/") || u.contains("api.whatsapp.com")) { openWhatsApp(u); return true; }
                 if (u.startsWith("http://") || u.startsWith("https://")) { openExternal(u); return true; }
                 return false;
             }
@@ -140,6 +141,32 @@ public class MainActivity extends Activity {
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(i);
         } catch (Exception ignored) {}
+    }
+
+    private void openWhatsApp(String url) {
+        // Pull out digits (phone) and any ?text= so we can open WhatsApp directly.
+        String phone = "";
+        String text = "";
+        try {
+            Uri uri = Uri.parse(url);
+            String t = uri.getQueryParameter("text");
+            if (t != null) text = t;
+            String path = uri.getPath();
+            if (path != null) path = path.replaceAll("[^0-9]", "");
+            String qPhone = uri.getQueryParameter("phone");
+            if (qPhone != null) qPhone = qPhone.replaceAll("[^0-9]", "");
+            phone = (qPhone != null && !qPhone.isEmpty()) ? qPhone : (path == null ? "" : path);
+        } catch (Exception ignored) {}
+        Intent in = new Intent(Intent.ACTION_VIEW);
+        String deep = "https://wa.me/" + phone;
+        if (!text.isEmpty()) {
+            try { deep += "?text=" + java.net.URLEncoder.encode(text, "UTF-8"); } catch (Exception ignored) {}
+        }
+        in.setData(Uri.parse(deep));
+        in.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try { Intent wa = new Intent(in); wa.setPackage("com.whatsapp"); startActivity(wa); return; } catch (Exception e) {}
+        try { Intent wab = new Intent(in); wab.setPackage("com.whatsapp.w4b"); startActivity(wab); return; } catch (Exception e) {}
+        try { startActivity(in); } catch (Exception e) { toast("WhatsApp is not installed."); }
     }
 
     private void openUpi(String url) {
