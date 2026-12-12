@@ -85,7 +85,7 @@ input:focus,select:focus{outline:2px solid var(--blue);border-color:var(--blue)}
       <option value="50">50 boxes</option>
       <option value="custom">Custom</option>
     </select>
-    <div id="qtyCustomWrap" style="display:none"><label>Enter number of boxes (min 10)</label><input id="qtyCustom" type="number" min="10" placeholder="e.g. 15 (minimum 10)" oninput="qtyChange()"></div>
+    <div id="qtyCustomWrap" style="display:none"><label>Enter number of boxes (min 5)</label><input id="qtyCustom" type="number" min="5" placeholder="e.g. 15 (minimum 5)" oninput="qtyChange()"></div>
     <label>Delivery</label>
     <select id="whenSel" onchange="whenChange()">
       <option value="now">Deliver now (as soon as possible)</option>
@@ -221,7 +221,7 @@ function setMyId(p){try{if(window.AndroidApp&&AndroidApp.setMyId)AndroidApp.setM
 try{var old=JSON.parse(localStorage.getItem("alk")||"{}");if(old.name)$("name").value=old.name;if(old.phone){$("phone").value=old.phone;setMyId(old.phone);}if(old.lastQty)applyDefaultQty(old.lastQty);if(old.name)watchReminderCfg();}catch(e){}
 try{seenInv=JSON.parse(localStorage.getItem("alk_seen")||"{}");}catch(e){}
 function qtyChange(){var v=$("qtySel").value;if(v==="custom"){$("qtyCustomWrap").style.display="block";qty=Math.max(0,+($("qtyCustom").value||0));}else{$("qtyCustomWrap").style.display="none";qty=+v;}}
-function applyDefaultQty(q){q=+q||0;if([10,20,30,40,50].indexOf(q)>=0){$("qtySel").value=String(q);}else if(q>=10){$("qtySel").value="custom";$("qtyCustom").value=q;}else{$("qtySel").value="10";}qtyChange();}
+function applyDefaultQty(q){q=+q||0;if([10,20,30,40,50].indexOf(q)>=0){$("qtySel").value=String(q);}else if(q>=5){$("qtySel").value="custom";$("qtyCustom").value=q;}else{$("qtySel").value="10";}qtyChange();}
 qtyChange();
 function shareLocation(){
   var co=($("name").value||"").trim();
@@ -241,7 +241,7 @@ function whenChange(){$("dateWrap").style.display=$("whenSel").value==="schedule
 (function(){var d=new Date();var t=d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2);var di=$("delDate");if(di)di.min=t;})();
 function orderMsg(t,isErr){var o=$("ok");o.textContent=t;o.classList.add("show");if(isErr){o.classList.add("err");}else{o.classList.remove("err");}}
 $("btn").onclick=function(){
-  if(qty<10){orderMsg("Minimum order quantity is 10 boxes. Please enter 10 or more.",true);return;}
+  if(qty<5){orderMsg("Minimum order quantity is 5 boxes. Please enter 5 or more.",true);return;}
   var name=$("name").value.trim(),phone=$("phone").value.trim();
   if(!name){orderMsg("Please enter your company name.",true);return;}
   if(!/^[0-9]{10}$/.test(phone)){orderMsg("Please enter a valid 10-digit phone number.",true);return;}
