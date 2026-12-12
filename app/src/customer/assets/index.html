@@ -127,6 +127,7 @@ var BIZ={name:"ALKALIFE PRO",addr:"401, Vaishnavi Apartments, Kondapur, Hyderaba
 function upiUri(amount){var u="upi://pay?pa="+encodeURIComponent(BIZ.upi)+"&pn="+encodeURIComponent(BIZ.name)+"&cu=INR";var a=+amount;if(a>0)u+="&am="+a.toFixed(2);return u;}
 function appUpi(scheme,amount){var u=scheme+"pa="+encodeURIComponent(BIZ.upi)+"&pn="+encodeURIComponent(BIZ.name)+"&cu=INR";var a=+amount;if(a>0)u+="&am="+a.toFixed(2);return u;}
 var PAY_PAGE="https://harsha001.github.io/alkalifepro-customer/pay/";
+function upiInv(amount,inv){var u=upiUri(amount);if(inv)u+="&tn="+encodeURIComponent("Invoice "+inv);return u;}
 function payPageUrl(amount,inv){var u=PAY_PAGE+"?am="+(+amount||0).toFixed(2);if(inv)u+="&inv="+encodeURIComponent(inv);return u;}
 function upiPay(amount){if(window.AndroidApp&&AndroidApp.pay){AndroidApp.pay(upiUri(amount));return;}payPreferred(amount);}
 // iPhone/web: open PhonePe; if not installed, open Google Pay.
@@ -180,7 +181,7 @@ function invoiceHtml(o){
     '<table><thead><tr><th>Item</th><th>Qty</th><th>Rate</th><th style="text-align:right">Amount</th></tr></thead>'+
     '<tbody><tr><td>200ml Box (48 bottles)</td><td>'+o.boxes+'</td><td>'+rupee(o.invRate)+'</td><td style="text-align:right">'+rupee(o.invBase)+'</td></tr></tbody></table>'+
     '<div class="tot"><div>Taxable value: '+rupee(o.invBase)+'</div><div>CGST '+half+'%: '+rupee(cgst)+'</div><div>SGST '+half+'%: '+rupee(sgst)+'</div><div class="g">Total: '+rupee(o.invTotal)+'</div><div style="margin-top:4px">'+(o.paid?"PAID":"UNPAID")+'</div></div>'+
-    '<div class="pay"><div class="pd">Pay via any UPI app (GPay / PhonePe / Paytm)<br>UPI ID: <a href="'+payPageUrl(amt,o.invNo)+'" class="uid" onclick="try{if(window.AndroidApp&&AndroidApp.pay){AndroidApp.pay(\''+upiUri(amt)+'\');return false;}if(parent&&parent.upiPay){parent.upiPay('+amt+');return false;}}catch(e){}">'+BIZ.upi+'</a></div><a href="'+payPageUrl(amt,o.invNo)+'" class="paybtn" onclick="try{if(window.AndroidApp&&AndroidApp.pay){AndroidApp.pay(\''+upiUri(amt)+'\');return false;}if(parent&&parent.upiPay){parent.upiPay('+amt+');return false;}}catch(e){}">Pay '+rupee(amt)+'</a></div>'+
+    '<div class="pay"><div class="pd">Pay via any UPI app (GPay / PhonePe / Paytm)<br>UPI ID: <a href="'+upiInv(amt,o.invNo)+'" class="uid" onclick="try{if(window.AndroidApp&&AndroidApp.pay){AndroidApp.pay(\''+upiUri(amt)+'\');return false;}if(parent&&parent.upiPay){parent.upiPay('+amt+');return false;}}catch(e){}">'+BIZ.upi+'</a></div><a href="'+upiInv(amt,o.invNo)+'" class="paybtn" onclick="try{if(window.AndroidApp&&AndroidApp.pay){AndroidApp.pay(\''+upiUri(amt)+'\');return false;}if(parent&&parent.upiPay){parent.upiPay('+amt+');return false;}}catch(e){}">Pay '+rupee(amt)+'</a><div style="margin-top:8px;font-size:10px;color:#64748B">Button not opening your UPI app? <a href="'+payPageUrl(amt,o.invNo)+'" style="color:#1D4ED8">Tap here</a></div></div>'+
     '<div class="bank">Bank: '+BIZ.bank+' &#183; A/C: '+BIZ.acc+' &#183; IFSC: '+BIZ.ifsc+' &#183; UPI: '+BIZ.upi+'</div>'+
     '<div class="sign">For '+BIZ.name+'<br><br><b>'+BIZ.signatory+'</b><br>Authorized Signatory</div>'+
     '<div class="foot">Experience Pure Wellness with Every Sip</div></body></html>';
