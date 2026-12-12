@@ -23,6 +23,7 @@ import java.io.ByteArrayOutputStream;
 public class MainActivity extends Activity {
     private WebView web;
     private WebView printWeb;
+    private WebView shareWeb;
     private ValueCallback<Uri[]> filePathCallback;
     private static final int FILE_CHOOSER_REQ = 10001;
 
@@ -164,8 +165,7 @@ public class MainActivity extends Activity {
         }
         in.setData(Uri.parse(deep));
         in.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        try { Intent wa = new Intent(in); wa.setPackage("com.whatsapp"); startActivity(wa); return; } catch (Exception e) {}
-        try { Intent wab = new Intent(in); wab.setPackage("com.whatsapp.w4b"); startActivity(wab); return; } catch (Exception e) {}
+        if (startInWhatsApp(in)) return;
         try { startActivity(in); } catch (Exception e) { toast("WhatsApp is not installed."); }
     }
 
@@ -265,6 +265,30 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void sharePdf(final String html, final String name, final String caption) {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    toast("Preparing invoice PDF…");
+                    shareWeb = new WebView(MainActivity.this);
+                    shareWeb.getSettings().setJavaScriptEnabled(false);
+                    shareWeb.layout(0, 0, 1240, 1754);
+                    shareWeb.setWebViewClient(new WebViewClient() {
+                        boolean done = false;
+                        @Override
+                        public void onPageFinished(final WebView view, String url) {
+                            if (done) return;
+                            done = true;
+                            view.postDelayed(new Runnable() {
+                                public void run() { makePdfAndShare(view, name, caption); }
+                            }, 400);
+                        }
+                    });
+                    shareWeb.loadDataWithBaseURL("https://alkalife-pro.web.app/", html, "text/html", "utf-8", null);
+                }
+            });
+        }
+
+        @JavascriptInterface
         public void shareText(final String text) {
             runOnUiThread(new Runnable() {
                 public void run() {
@@ -272,8 +296,7 @@ public class MainActivity extends Activity {
                     send.setType("text/plain");
                     send.putExtra(Intent.EXTRA_TEXT, text == null ? "" : text);
                     send.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    try { Intent wa = new Intent(send); wa.setPackage("com.whatsapp"); startActivity(wa); return; } catch (Exception e) {}
-                    try { Intent wab = new Intent(send); wab.setPackage("com.whatsapp.w4b"); startActivity(wab); return; } catch (Exception e) {}
+                    if (startInWhatsApp(send)) return;
                     try {
                         Intent chooser = Intent.createChooser(send, "Share invoice");
                         chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -282,6 +305,103 @@ public class MainActivity extends Activity {
                 }
             });
         }
+    }
+
+    private void makePdfAndShare(final WebView view, String name, final String caption) {
+        String fn = (name == null || name.isEmpty()) ? "Invoice" : name.replaceAll("[^A-Za-z0-9._-]", "_");
+        java.io.File dir = new java.io.File(getExternalFilesDir(null), "invoices");
+        if (!dir.exists()) dir.mkdirs();
+        final java.io.File out = new java.io.File(dir, "ALKALIFE_PRO_" + fn + ".pdf");
+        try {
+            PrintAttributes attrs = new PrintAttributes.Builder()
+                .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
+                .setResolution(new PrintAttributes.Resolution("pdf", "pdf", 600, 600))
+                .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
+                .build();
+            PrintDocumentAdapter adapter = view.createPrintDocumentAdapter("ALKALIFE_PRO_" + fn);
+            new android.print.PdfPrint(attrs).print(adapter, out, new android.print.PdfPrint.Callback() {
+                public void onSuccess(java.io.File f) {
+                    runOnUiThread(new Runnable() { public void run() {
+                        if (out.length() > 0) sendPdf(out, caption); else drawPdfAndShare(view, out, caption);
+                    }});
+                }
+                public void onFailure(String reason) {
+                    runOnUiThread(new Runnable() { public void run() { drawPdfAndShare(view, out, caption); }});
+                }
+            });
+        } catch (Throwable t) {
+            drawPdfAndShare(view, out, caption);
+        }
+    }
+
+    // Fallback: draw the page into a PDF (no clickable link, but still a full invoice PDF).
+    private void drawPdfAndShare(WebView view, java.io.File out, String caption) {
+        try {
+            int w = 1240;
+            view.measure(android.view.View.MeasureSpec.makeMeasureSpec(w, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED));
+            int h = Math.max(view.getMeasuredHeight(), (int) (view.getContentHeight() * view.getScale()));
+            if (h <= 0) h = 1754;
+            view.layout(0, 0, w, h);
+            android.graphics.pdf.PdfDocument doc = new android.graphics.pdf.PdfDocument();
+            int pageH = 1754;
+            int pages = Math.max(1, (int) Math.ceil(h / (double) pageH));
+            for (int p = 0; p < pages; p++) {
+                android.graphics.pdf.PdfDocument.Page page = doc.startPage(
+                    new android.graphics.pdf.PdfDocument.PageInfo.Builder(w, pageH, p + 1).create());
+                android.graphics.Canvas c = page.getCanvas();
+                c.drawColor(android.graphics.Color.WHITE);
+                c.translate(0, -p * pageH);
+                view.draw(c);
+                doc.finishPage(page);
+            }
+            java.io.FileOutputStream fos = new java.io.FileOutputStream(out);
+            doc.writeTo(fos);
+            fos.close();
+            doc.close();
+            sendPdf(out, caption);
+        } catch (Throwable t) {
+            toast("Could not create the invoice PDF.");
+        }
+    }
+
+    private void sendPdf(java.io.File f, String caption) {
+        try {
+            Uri uri = (Build.VERSION.SDK_INT >= 24)
+                ? androidx.core.content.FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".fileprovider", f)
+                : Uri.fromFile(f);
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType("application/pdf");
+            send.putExtra(Intent.EXTRA_STREAM, uri);
+            if (caption != null && !caption.isEmpty()) send.putExtra(Intent.EXTRA_TEXT, caption);
+            send.setClipData(android.content.ClipData.newRawUri("invoice", uri));
+            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (startInWhatsApp(send)) return;
+            Intent chooser = Intent.createChooser(send, "Share invoice");
+            chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(chooser);
+        } catch (Throwable t) { toast("Could not share the invoice."); }
+    }
+
+    // Launch WhatsApp by exact component so Android doesn't ask which WhatsApp
+    // (Dual Messenger / work profile) to use.
+    private boolean startInWhatsApp(Intent base) {
+        String[] pkgs = {"com.whatsapp", "com.whatsapp.w4b"};
+        for (String pkg : pkgs) {
+            try {
+                Intent i = new Intent(base);
+                i.setPackage(pkg);
+                java.util.List<android.content.pm.ResolveInfo> l = getPackageManager().queryIntentActivities(i, 0);
+                for (android.content.pm.ResolveInfo r : l) {
+                    if (r.activityInfo != null && pkg.equals(r.activityInfo.packageName)) {
+                        i.setClassName(pkg, r.activityInfo.name);
+                        startActivity(i);
+                        return true;
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
+        return false;
     }
 
     private void toast(final String msg) {

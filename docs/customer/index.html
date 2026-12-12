@@ -122,7 +122,7 @@ firebase.initializeApp(firebaseConfig);var db=firebase.firestore();
 
 <script>
 
-var LOGO=document.querySelector('header img').src;
+var LOGO=(document.querySelector('header img[alt="ALKALIFE PRO"]')||document.querySelector('header img:not(.hwa img)')||document.querySelector('header img')).src;
 var BIZ={name:"ALKALIFE PRO",addr:"401, Vaishnavi Apartments, Kondapur, Hyderabad",phone:"73309 22689",gst:"36JBKPK5470A1ZL",email:"alkalifepro@gmail.com",bank:"IndusInd Bank",acc:"252042612821",ifsc:"INDB0001522",upi:"7330922689@ptyes",signatory:"Harsha Vardhan"};
 function upiUri(amount){var u="upi://pay?pa="+encodeURIComponent(BIZ.upi)+"&pn="+encodeURIComponent(BIZ.name)+"&cu=INR";var a=+amount;if(a>0)u+="&am="+a.toFixed(2);return u;}
 function appUpi(scheme,amount){var u=scheme+"pa="+encodeURIComponent(BIZ.upi)+"&pn="+encodeURIComponent(BIZ.name)+"&cu=INR";var a=+amount;if(a>0)u+="&am="+a.toFixed(2);return u;}
@@ -188,8 +188,8 @@ function invoiceHtml(o){
 function savePdf(o){var h=invoiceHtml(o);if(window.AndroidApp&&AndroidApp.savePdf){AndroidApp.savePdf(h,esc(o.invNo));}else{var w=window.open("","_blank");if(w){w.document.write(h);w.document.close();}else{alert("Open in the app to save.");}}}
 function shareInvoice(o){
   var amt=o.invTotal||0;var link=payPageUrl(amt,o.invNo);
+  if(window.AndroidApp&&AndroidApp.sharePdf){AndroidApp.sharePdf(invoiceHtml(o),String(o.invNo||"Invoice"),"Invoice "+(o.invNo||"")+" from "+BIZ.name+" — "+rupee(amt)+". Tap Pay in the PDF to pay via UPI.");return;}
   var msg="Invoice "+(o.invNo||"")+" from "+BIZ.name+" — "+rupee(amt)+".\nTap to pay via UPI: "+link;
-  if(window.AndroidApp&&AndroidApp.shareText){AndroidApp.shareText(msg);return;}
   if(navigator.share){navigator.share({title:"ALKALIFE PRO Invoice",text:msg,url:link}).catch(function(){});return;}
   window.open("https://wa.me/?text="+encodeURIComponent(msg),"_blank");
 }
