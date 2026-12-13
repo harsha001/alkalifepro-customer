@@ -55,6 +55,13 @@ input:focus,select:focus{outline:2px solid var(--blue);border-color:var(--blue)}
 .banner.show{display:block}.b-new{background:var(--orange)}.b-invoice{background:#6D28D9}
 .empty{text-align:center;color:var(--mute);padding:30px 16px}
 .conn{font-size:11px;text-align:center;color:var(--mute);padding:4px}
+.pop{display:none;position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:999;align-items:center;justify-content:center;padding:24px}.pop.show{display:flex}
+.popc{background:#fff;border-radius:20px;padding:28px 22px 20px;max-width:340px;width:100%;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.25);animation:popin .22s ease-out}
+@keyframes popin{from{transform:scale(.85);opacity:0}to{transform:scale(1);opacity:1}}
+.tick{width:76px;height:76px;margin:0 auto 12px;border-radius:50%;background:#16A34A;color:#fff;font-size:44px;font-weight:800;line-height:76px}
+.pt{font-size:21px;font-weight:800;color:#166534}.pd{font-size:14px;color:#475569;margin-top:8px;line-height:1.5}
+.popok{margin-top:18px;width:100%;border:0;border-radius:12px;background:#16A34A;color:#fff;font-size:17px;font-weight:800;padding:14px}
+.okbig{font-size:15px;font-weight:700}.okbig .t{display:inline-block;width:24px;height:24px;border-radius:50%;background:#16A34A;color:#fff;text-align:center;line-height:24px;margin-right:8px;font-size:14px}
 .ok{display:none;margin-top:14px;padding:14px;border-radius:12px;background:var(--greenbg);border:1px solid #BBF7D0;color:#166534;font-size:14px}.ok.show{display:block}.ok.err{background:#FEF2F2;border-color:#FECACA;color:#B91C1C}
 .scrim{position:fixed;inset:0;background:rgba(15,23,42,.5);z-index:40;display:none;align-items:flex-end;justify-content:center}.scrim.open{display:flex}
 .sheet{background:#fff;width:100%;max-width:480px;border-radius:20px 20px 0 0;padding:18px 18px 28px;max-height:92vh;overflow:auto}
@@ -101,6 +108,12 @@ input:focus,select:focus{outline:2px solid var(--blue);border-color:var(--blue)}
     <div id="locMsg" style="display:none;margin-top:6px;font-size:13px;color:var(--green);font-weight:600"></div>
     <button class="btn" style="margin-top:14px" id="btn">Place order</button>
     <div class="ok" id="ok"></div>
+    <div class="pop" id="placedPop" onclick="if(event.target===this)closePlaced()"><div class="popc">
+      <div class="tick">&#10003;</div>
+      <div class="pt">Order placed!</div>
+      <div class="pd" id="placedTxt"></div>
+      <button class="popok" onclick="closePlaced()">OK</button>
+    </div></div>
   </div>
   <div id="annNotice" style="display:none;background:#F0FDFA;border:1px solid #99F6E4;color:#0F766E;border-radius:12px;padding:12px 14px;font-size:14px;margin-bottom:12px"></div>
   <div class="h">My orders &amp; invoices</div>
@@ -249,6 +262,7 @@ function shareLocation(){
 }
 function whenChange(){$("dateWrap").style.display=$("whenSel").value==="schedule"?"block":"none";}
 (function(){var d=new Date();var t=d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2);var di=$("delDate");if(di)di.min=t;})();
+function closePlaced(){$("placedPop").classList.remove("show");}
 function orderMsg(t,isErr){var o=$("ok");o.textContent=t;o.classList.add("show");if(isErr){o.classList.add("err");}else{o.classList.remove("err");}}
 $("btn").onclick=function(){
   if(qty<5){orderMsg("Minimum order quantity is 5 boxes. Please enter 5 or more.",true);return;}
@@ -260,7 +274,10 @@ $("btn").onclick=function(){
   if(lastOrderTime&&(Date.now()-lastOrderTime)<10000){if(!confirm("You just placed an order a few seconds ago.\n\nDo you want to place ANOTHER order?")){return;}}
   $("btn").disabled=true;$("btn").textContent="Sending...";
   db.collection("orders").add({company:name,phone:phone,boxes:qty,item:"200ml Box (48 bottles)",status:"New",paid:false,customerPaid:false,invoiceSent:false,schedule:schedule,deliverDate:deliverDate,deliverTs:deliverTs,createdAt:Date.now()})
-   .then(function(){lastOrderTime=Date.now();try{localStorage.setItem("alk_lastorder",String(lastOrderTime));}catch(e){}try{localStorage.setItem("alk",JSON.stringify({name:name,phone:phone,lastQty:qty}));}catch(e){}setMyId(phone);watchReminderCfg();var o=$("ok");o.classList.remove("err");o.innerHTML="✓ Order placed! ALKALIFE PRO has been notified.";o.classList.add("show");applyDefaultQty(qty);$("btn").disabled=false;$("btn").textContent="Place order";watchMine();})
+   .then(function(){lastOrderTime=Date.now();try{localStorage.setItem("alk_lastorder",String(lastOrderTime));}catch(e){}try{localStorage.setItem("alk",JSON.stringify({name:name,phone:phone,lastQty:qty}));}catch(e){}setMyId(phone);watchReminderCfg();var when=schedule?("Delivery on "+new Date(deliverTs).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"})):"Delivery as soon as possible";
+var at=new Date().toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit"});
+var o=$("ok");o.classList.remove("err");o.innerHTML='<div class="okbig"><span class="t">&#10003;</span>Order placed at '+at+'</div><div style="margin-top:4px">'+qty+' box'+(qty>1?'es':'')+' · '+esc(name)+' · '+when+'. ALKALIFE PRO has been notified.</div>';o.classList.add("show");
+$("placedTxt").innerHTML=qty+' box'+(qty>1?'es':'')+' for <b>'+esc(name)+'</b><br>'+when+'<br>ALKALIFE PRO has been notified.';$("placedPop").classList.add("show");applyDefaultQty(qty);$("btn").disabled=false;$("btn").textContent="Place order";watchMine();})
    .catch(function(){orderMsg("Could not send your order. Check your internet connection and try again.",true);$("btn").disabled=false;$("btn").textContent="Place order";});
 };
 function renderMine(){
