@@ -50,11 +50,34 @@ public class UpdateChecker {
                         tag = r[0]; url = r[1];
                     }
                     int latest = parseBuild(tag);
-                    if (latest <= 0 || latest <= BuildConfig.VERSION_CODE || url.length() == 0) return;
+                    if (latest <= 0 || url.length() == 0) return;
+                    // versions.json says which build each app last really changed in.
+                    // Only prompt if THIS app changed after the installed build.
+                    int needed = neededVersion(flavor);
+                    if (needed < 0) needed = latest;          // older releases without versions.json
+                    if (needed <= BuildConfig.VERSION_CODE) return;
                     promptUpdate(act, latest, url);
                 } catch (Throwable ignored) {}
             }
         }).start();
+    }
+
+    static int neededVersion(String flavor) {
+        try {
+            HttpURLConnection c = (HttpURLConnection) new URL(REPO + "/releases/latest/download/versions.json").openConnection();
+            c.setInstanceFollowRedirects(true);
+            c.setConnectTimeout(10000);
+            c.setReadTimeout(10000);
+            if (c.getResponseCode() != 200) { c.disconnect(); return -1; }
+            BufferedReader br = new BufferedReader(new InputStreamReader(c.getInputStream(), "UTF-8"));
+            StringBuilder sb = new StringBuilder();
+            String line;
+            while ((line = br.readLine()) != null) sb.append(line);
+            br.close();
+            c.disconnect();
+            JSONObject v = new JSONObject(sb.toString()).optJSONObject(flavor);
+            return v == null ? -1 : v.optInt("version", -1);
+        } catch (Throwable t) { return -1; }
     }
 
     // github.com/<repo>/releases/latest redirects to .../releases/tag/vX.Y (no API rate limit).

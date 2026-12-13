@@ -22,7 +22,7 @@ jobs:
         env:
           KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
         run: printf '%s' "$KS_B64" | base64 -d > "$RUNNER_TEMP/alkalife.jks" 2>/dev/null || true
-      - name: Build release APKs (customer + owner)
+      - name: Build release APKs (customer + owner + supplier)
         env:
           KEYSTORE_FILE: ${{ runner.temp }}/alkalife.jks
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -36,6 +36,36 @@ jobs:
           cp app/build/outputs/apk/customer/release/app-customer-release.apk out/ALKALIFE-PRO-customer.apk
           cp app/build/outputs/apk/owner/release/app-owner-release.apk out/ALKALIFE-PRO-owner.apk
           cp app/build/outputs/apk/supplier/release/app-supplier-release.apk out/ALKALIFE-PRO-supplier.apk
+      - name: Work out which apps really changed (versions.json)
+        env:
+          RUN: ${{ github.run_number }}
+          REPO: ${{ github.repository }}
+        run: |
+          curl -sfL "https://github.com/$REPO/releases/latest/download/versions.json" -o prev.json || echo '{}' > prev.json
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib
+          run = int(os.environ["RUN"])
+          try: prev = json.load(open("prev.json"))
+          except Exception: prev = {}
+          def fp(flavor):
+              h = hashlib.sha256()
+              roots = ["app/src/main", "app/src/" + flavor]
+              files = []
+              for r in roots:
+                  files += [p for p in pathlib.Path(r).rglob("*") if p.is_file()]
+              files += [pathlib.Path(f) for f in ("app/build.gradle", "build.gradle", "settings.gradle", "gradle.properties") if os.path.exists(f)]
+              for f in sorted(set(files)):
+                  h.update(str(f).encode()); h.update(b"\0"); h.update(f.read_bytes()); h.update(b"\0")
+              return h.hexdigest()
+          out = {}
+          for fl in ("customer", "owner", "supplier"):
+              f = fp(fl)
+              old = prev.get(fl) or {}
+              same = old.get("fp") == f and int(old.get("version", 0)) > 0
+              out[fl] = {"version": int(old["version"]) if same else run, "fp": f}
+              print(fl, "unchanged" if same else "CHANGED", "-> needs build", out[fl]["version"])
+          json.dump(out, open("out/versions.json", "w"), indent=2)
+          PY
       - name: Upload APKs artifact
         uses: actions/upload-artifact@v4
         with:
@@ -46,4 +76,6 @@ jobs:
         with:
           tag_name: v2.${{ github.run_number }}
           name: ALKALIFE PRO apps (build ${{ github.run_number }})
-          files: out/*.apk
+          files: |
+            out/*.apk
+            out/versions.json
