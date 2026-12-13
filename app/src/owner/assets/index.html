@@ -85,6 +85,7 @@ input:focus,select:focus{outline:2px solid var(--blue);border-color:var(--blue)}
   <div class="stat"><div class="n" id="sTotal" style="color:var(--green)">0</div><div class="l">Delivered</div></div>
 </div>
 <div class="sec">
+  <button class="save" style="margin:4px 0 14px;background:#1D4ED8" onclick="openNewOrder()">➕ New order (for a customer)</button>
   <div class="h" style="margin-top:4px">Orders (newest first)</div>
   <div class="conn" id="conn">Connecting...</div>
   <div id="list"></div>
@@ -353,8 +354,8 @@ function render(){
   $("list").innerHTML=orders.map(function(o){
     var b="";
     if(o.status==="New")b+='<button class="sm b-blue" onclick="setStatus(\''+o.id+'\',\'Accepted\')">✓ Accept order</button>';
-    else if(o.status==="Accepted")b+='<button class="sm b-blue" onclick="setStatus(\''+o.id+'\',\'Sent\')">Out for delivery</button>';
-    else if(o.status==="Sent")b+='<button class="sm b-green" onclick="setStatus(\''+o.id+'\',\'Delivered\')">Delivered</button>';
+    else if(o.status==="Accepted")b+='<button class="sm b-blue" onclick="setStatusWa(\''+o.id+'\',\'Sent\')">Out for delivery</button>';
+    else if(o.status==="Sent")b+='<button class="sm b-green" onclick="setStatusWa(\''+o.id+'\',\'Delivered\')">Delivered</button>';
     if(o.payProof)b+='<button class="sm b-violet" onclick="viewProof(\''+o.id+'\')">📷 Screenshot</button>';
     if(o.paid)b+='<button class="sm b-green" onclick="unmarkPaid(\''+o.id+'\')">Paid ✓</button>';
     else if(o.customerPaid)b+='<button class="sm b-blue" onclick="setPaid(\''+o.id+'\',true)">Customer paid – confirm</button>';
@@ -364,16 +365,77 @@ function render(){
     if(!so)b+='<button class="sm b-teal" onclick="sendSupplier(\''+o.id+'\')">🚚 Send to supplier</button>';
     else if(so.supStatus==="accepted")b+='<button class="sm b-green" onclick="sendSupplier(\''+o.id+'\')">Supplier accepted ✓</button>';
     else b+='<button class="sm b-out" onclick="sendSupplier(\''+o.id+'\')">Sent to supplier ⏳</button>';
+    b+='<button class="sm" style="flex:0 0 auto;min-width:0;background:#25D366;color:#fff;padding:9px 12px" onclick="openWa(\''+o.id+'\')" aria-label="WhatsApp customer">💬 WhatsApp</button>';
     b+='<button class="sm" style="flex:0 0 auto;min-width:0;background:#DC2626;color:#fff;padding:9px 12px" onclick="deleteOrder(\''+o.id+'\')" aria-label="Delete order">🗑</button>';
     var sch=(o.schedule&&o.deliverTs)?'<div style="font-size:13px;color:#0D9488;font-weight:800;margin-top:2px">📅 Scheduled for '+fmtD(o.deliverTs)+'</div>':'';
     return '<div class="card"><div class="row"><div><div class="nm">'+esc(o.company)+'</div>'+
       '<div style="font-size:13px;color:var(--mute)">'+esc(o.boxes)+' box'+(o.boxes>1?'es':'')+' &#183; '+esc(o.phone)+'</div>'+
-      sch+
+      sch+(o.byOwner?'<div style="font-size:12px;color:#1D4ED8;font-weight:800;margin-top:2px">📝 Created by you · update via WhatsApp</div>':'')+
       '<div style="font-size:12px;color:var(--mute)">'+fmt(o.createdAt)+'</div></div>'+
       '<div style="text-align:right;display:flex;flex-direction:column;gap:4px;align-items:flex-end">'+pill(o)+'</div></div>'+
       '<div class="acts">'+b+'</div></div>';
   }).join("");
 }
+function findOrder(id){for(var i=0;i<orders.length;i++){if(orders[i].id===id)return orders[i];}return null;}
+function openNewOrder(){
+  var cl=buildCustomers();window._noCust=cl;
+  var opts=cl.map(function(c){return '<option value="'+esc(c.company)+'">';}).join("");
+  var today=new Date();today.setDate(today.getDate()+1);var min=new Date().toISOString().slice(0,10);
+  $("sheet").innerHTML='<h3>➕ New order</h3><div style="font-size:12px;color:var(--mute);margin-bottom:6px">Create an order for a customer. It is marked as accepted and you can send it to the supplier right away.</div>'+
+    '<label>Customer / company name</label><input id="noCo" list="noCoList" autocomplete="off" placeholder="Type or pick a customer" oninput="noPick()"><datalist id="noCoList">'+opts+'</datalist>'+
+    '<label>Customer phone (10 digits, for WhatsApp)</label><input id="noPh" type="tel" maxlength="10" inputmode="numeric" placeholder="10-digit mobile number">'+
+    '<label>Number of boxes</label><input id="noQty" type="number" min="1" inputmode="numeric" value="10">'+
+    '<label>Delivery</label><select id="noWhen" onchange="$(\'noDateW\').style.display=this.value===\'schedule\'?\'block\':\'none\'"><option value="now">Deliver now (as soon as possible)</option><option value="schedule">Schedule for a date</option></select>'+
+    '<div id="noDateW" style="display:none"><label>Delivery date</label><input id="noDate" type="date" min="'+min+'"></div>'+
+    '<div id="noErr" style="display:none;color:var(--red);font-size:13px;font-weight:700;margin-top:8px"></div>'+
+    '<button class="save" id="noBtn" style="background:#1D4ED8" onclick="createOwnerOrder()">Create order</button><button class="cancel" onclick="closeSheet()">Cancel</button>';
+  $("scrim").classList.add("open");}
+function noPick(){var v=$("noCo").value.trim();var cl=window._noCust||[];for(var i=0;i<cl.length;i++){if(coKey(cl[i].company)===coKey(v)){var n=String(defaultNum(cl[i].key,cl[i].last)||"").replace(/[^0-9]/g,"").slice(-10);if(n&&!$("noPh").value)$("noPh").value=n;break;}}}
+function createOwnerOrder(){
+  var co=$("noCo").value.trim(),ph=$("noPh").value.replace(/[^0-9]/g,"").slice(-10),q=parseInt($("noQty").value,10)||0;var e=$("noErr");
+  function err(t){e.textContent=t;e.style.display="block";}
+  if(!co)return err("Enter the customer / company name.");
+  if(!/^[0-9]{10}$/.test(ph))return err("Enter the customer's 10-digit phone number.");
+  if(q<1)return err("Enter the number of boxes.");
+  var sch=$("noWhen").value==="schedule",dd="",dts=0;if(sch){dd=$("noDate").value;if(!dd)return err("Choose a delivery date, or select Deliver now.");dts=Date.parse(dd+"T00:00:00");}
+  var now=Date.now();$("noBtn").disabled=true;$("noBtn").textContent="Creating…";
+  db.collection("orders").add({company:co,phone:ph,boxes:q,item:"200ml Box (48 bottles)",status:"Accepted",paid:false,customerPaid:false,invoiceSent:false,schedule:sch,deliverDate:dd,deliverTs:dts,createdAt:now,acceptedAtOwner:now,byOwner:true})
+  .then(function(ref){
+    $("sheet").innerHTML='<div style="text-align:center;padding:10px 0"><div class="tick" style="width:64px;height:64px;line-height:64px;font-size:36px;margin:0 auto 10px;border-radius:50%;background:#16A34A;color:#fff;font-weight:800">&#10003;</div><h3 style="margin:0">Order created</h3><div style="color:var(--mute);font-size:14px;margin-top:6px">'+esc(co)+' · '+q+' box'+(q>1?'es':'')+'</div></div>'+
+      '<button class="save" style="background:#0D9488" onclick="openWhenReady(\''+ref.id+'\',sendSupplier)">🚚 Send to supplier now</button>'+
+      '<button class="save" style="background:#25D366" onclick="openWhenReady(\''+ref.id+'\',function(id){openWa(id,\'confirmed\');})">💬 Tell the customer on WhatsApp</button>'+
+      '<button class="cancel" onclick="closeSheet()">Done</button>';
+  }).catch(function(){$("noBtn").disabled=false;$("noBtn").textContent="Create order";err("Could not create the order. Check internet.");});}
+function openWhenReady(id,fn,tries){tries=tries||0;if(findOrder(id)){fn(id);return;}if(tries>30){alert("Still loading. Try again from the order list.");return;}setTimeout(function(){openWhenReady(id,fn,tries+1);},150);}
+function setStatusWa(id,s){setStatus(id,s);var o=findOrder(id);if(o&&o.byOwner){setTimeout(function(){openWa(id,s==="Sent"?"out":"delivered");},300);}}
+function waText(o,kind){
+  var n=o.boxes+" box"+(o.boxes>1?"es":"");var who=o.company||"";
+  var when=(o.schedule&&o.deliverTs)?("on "+fmtD(o.deliverTs)):"as soon as possible";
+  var amt=o.invTotal||0;
+  switch(kind){
+    case "confirmed":return "Hello "+who+", your order of "+n+" of 200ml water from "+BIZ.name+" is confirmed. Delivery "+when+". Thank you!";
+    case "out":return "Hello "+who+", your "+BIZ.name+" order ("+n+") is out for delivery and will reach you soon.";
+    case "delivered":return "Hello "+who+", your "+BIZ.name+" order ("+n+") has been delivered. Thank you for choosing us!";
+    case "pay":return "Hello "+who+", a gentle reminder: payment of "+rupee(amt)+" is pending for invoice "+(o.invNo||"")+". UPI ID: "+BIZ.upi+". Pay here: "+payPageUrl(amt,o.invNo)+" . Thank you!";
+  }return "";}
+function waNum(o){var p=String(o.phone||"").replace(/[^0-9]/g,"");if(p.length===10)p="91"+p;return p;}
+function openWa(id,hl){var o=findOrder(id);if(!o)return;window._waId=id;
+  var ph=waNum(o);
+  function row(kind,label){var on=hl===kind;return '<button class="save" style="margin-top:8px;background:'+(on?'#16A34A':'#fff')+';color:'+(on?'#fff':'var(--text)')+';border:2px solid '+(on?'#16A34A':'var(--line)')+';font-size:15px;text-align:left;padding:12px 14px" onclick="waSend(\''+kind+'\')">'+label+(on?' ← send this':'')+'</button>';}
+  var inv=o.invoiceSent?'<button class="save" style="margin-top:8px;background:'+(hl==="invoice"?'#16A34A':'#F97316')+'" onclick="waInvoice()">📄 Send invoice PDF'+(o.invNo?' ('+esc(o.invNo)+')':'')+(hl==="invoice"?' ← send this':'')+'</button>':'<div style="font-size:12px;color:var(--mute);margin-top:8px">📄 Invoice PDF: create the invoice first (Invoice button), then send it here.</div>';
+  $("sheet").innerHTML='<h3>💬 WhatsApp '+esc(o.company)+'</h3><div style="font-size:13px;color:var(--mute)">'+(ph?'+'+esc(ph):'No phone number on this order')+'</div>'+
+    inv+row("confirmed","✅ Order confirmed")+row("out","🚚 Out for delivery")+row("delivered","📦 Delivered — thank you")+(o.invoiceSent&&!o.paid?row("pay","💰 Payment reminder"):'')+
+    '<label style="margin-top:12px">Or type your own message</label><textarea id="waCustom" rows="3" style="width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;font-size:14px;box-sizing:border-box" placeholder="Type a message…"></textarea>'+
+    '<button class="save" style="background:#25D366" onclick="waSend(\'custom\')">Send my message</button><button class="cancel" onclick="closeSheet()">Close</button>';
+  $("scrim").classList.add("open");}
+function waSend(kind){var o=findOrder(window._waId);if(!o)return;var ph=waNum(o);if(!ph){alert("This order has no phone number.");return;}
+  var t=kind==="custom"?(($("waCustom")&&$("waCustom").value)||"").trim():waText(o,kind);if(!t){alert("Type a message first.");return;}
+  window.location.href="https://wa.me/"+ph+"?text="+encodeURIComponent(t);}
+function waInvoice(){var o=findOrder(window._waId);if(!o)return;var ph=waNum(o);
+  var cap="Invoice "+(o.invNo||"")+" from "+BIZ.name+" — "+rupee(o.invTotal||0)+". Tap Pay in the PDF to pay via UPI.";
+  if(window.AndroidApp&&AndroidApp.sharePdfTo){AndroidApp.sharePdfTo(invoiceHtml(o),String(o.invNo||"Invoice"),cap,ph);return;}
+  if(window.AndroidApp&&AndroidApp.sharePdf){AndroidApp.sharePdf(invoiceHtml(o),String(o.invNo||"Invoice"),cap);return;}
+  window.location.href="https://wa.me/"+ph+"?text="+encodeURIComponent(cap+" "+payPageUrl(o.invTotal||0,o.invNo));}
 function setStatus(id,s){var u={status:s};if(s==="Accepted")u.acceptedAtOwner=Date.now();db.collection("orders").doc(id).update(u).catch(function(){alert("Update failed.");});}
 function deleteOrder(id){var o=null;for(var i=0;i<orders.length;i++){if(orders[i].id===id){o=orders[i];break;}}
   if(!confirm("Move this order to Trash? You can restore it within 30 days (Customers → Trash).")){return;}
@@ -585,7 +647,7 @@ function confirmSend(id){
   var m=window._pend;if(!m){alert("Please preview again.");return;}
   db.collection("customers").doc(phoneKey(m.phone)).set({company:m.invCompany,phone:m.phone,addr:m.invAddr,gstin:m.invGstin,rate:m.invRate,gstPct:m.invGstPct,updatedAt:Date.now()}).catch(function(){});
   db.collection("orders").doc(id).update({invoiceSent:true,invNo:m.invNo,invDate:m.invDate,invCompany:m.invCompany,invAddr:m.invAddr,invGstin:m.invGstin,invRate:m.invRate,invBase:m.invBase,invGst:m.invGst,invTotal:m.invTotal,invGstPct:m.invGstPct,invoiceSentAt:Date.now()})
-    .then(function(){closeSheet();}).catch(function(){alert("Could not send. Check internet.");});
+    .then(function(){var oo=findOrder(id);if(oo&&oo.byOwner){setTimeout(function(){openWa(id,"invoice");},700);}else closeSheet();}).catch(function(){alert("Could not send. Check internet.");});
 }
 </script>
 </body></html>

@@ -274,7 +274,19 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void sharePdf(final String html, final String name, final String caption) {
             runOnUiThread(new Runnable() {
-                public void run() { startSharePdf(html, name, caption); }
+                public void run() { shareJid = null; startSharePdf(html, name, caption); }
+            });
+        }
+
+        // Same, but opens WhatsApp straight into this number's chat (e.g. "919876543210").
+        @JavascriptInterface
+        public void sharePdfTo(final String html, final String name, final String caption, final String phone) {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    String p = phone == null ? "" : phone.replaceAll("[^0-9]", "");
+                    shareJid = p.length() >= 10 ? p + "@s.whatsapp.net" : null;
+                    startSharePdf(html, name, caption);
+                }
             });
         }
 
@@ -298,6 +310,7 @@ public class MainActivity extends Activity {
     }
 
     private boolean shareDone = true;
+    private String shareJid = null;
 
     private void startSharePdf(String html, final String name, final String caption) {
         if (!shareDone) { toast("Already preparing the invoice PDF…"); return; }
@@ -429,6 +442,7 @@ public class MainActivity extends Activity {
             if (caption != null && !caption.isEmpty()) send.putExtra(Intent.EXTRA_TEXT, caption);
             send.setClipData(android.content.ClipData.newRawUri("invoice", uri));
             send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (shareJid != null) { send.putExtra("jid", shareJid); shareJid = null; }
             if (startInWhatsApp(send)) return;
             Intent chooser = Intent.createChooser(send, "Share invoice");
             chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);

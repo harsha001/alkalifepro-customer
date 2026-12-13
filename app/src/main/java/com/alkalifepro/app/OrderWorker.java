@@ -130,6 +130,10 @@ public class OrderWorker extends Worker {
                 if (f == null) continue;
                 double ts = num(f, tsField);
                 if (ts > maxTs) maxTs = ts;
+                if (kind == 1) {
+                    JSONObject bo = f.optJSONObject("byOwner");
+                    if (bo != null && bo.optBoolean("booleanValue", false)) continue; // owner created it
+                }
                 if (kind == 5 || kind == 6 || kind == 7) {
                     String ph = str(f, "phone");
                     if (myId == null || myId.length() == 0 || !myId.equals(ph)) continue;
