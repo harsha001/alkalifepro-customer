@@ -137,6 +137,8 @@ function fmt(ms){try{return new Date(ms).toLocaleString('en-IN',{day:'numeric',m
 function fmtD(ms){try{return new Date(ms).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});}catch(e){return "";}}
 function phoneKey(p){return String(p||"").replace(/\D/g,"")||"unknown";}
 function coKey(s){return (String(s||"").trim().toLowerCase().replace(/[^a-z0-9]+/g,"_"))||"unknown";}
+var PROD200="200ml Box (48 bottles)",PROD250="250ml Box";
+function is250(p){return /250/.test(String(p||""));}
 function mapsLink(a){a=String(a||"").trim();if(/^https?:\/\//i.test(a))return a;return "https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(a);}
 function dial(n){var num=String(n).replace(/[^0-9+]/g,"");if(window.AndroidApp&&AndroidApp.dial){AndroidApp.dial(num);}else{window.location.href="tel:"+num;}}
 function invoiceHtml(o){
@@ -281,15 +283,15 @@ db.collection("supplierOrders").onSnapshot(function(s){
   if(!supFirst){s.docChanges().forEach(function(ch){if(ch.type!=="removed"){var x=ch.doc.data();var p=prev[ch.doc.id];if(x.supStatus==="accepted"&&(!p||p.supStatus!=="accepted")&&!ch.doc.metadata.hasPendingWrites){showBanner("✅ Supplier accepted: "+(x.company||"order"));}}});}
   supFirst=false;render();
 },function(){});
-function supRows(o){var r='display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px';var m='color:var(--mute)';
+function supRows(o,prod){prod=prod||PROD200;var r='display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px';var m='color:var(--mute)';
   return '<div style="border:1px solid var(--line);border-radius:10px;padding:2px 14px;margin:6px 0 10px">'+
     '<div style="'+r+'"><span style="'+m+'">Company</span><b>'+esc(o.company)+'</b></div>'+
-    '<div style="'+r+'"><span style="'+m+'">Product</span><b>200ml Box (48 bottles)</b></div>'+
+    '<div style="'+r+'"><span style="'+m+'">Product</span><b id="prodCell" style="'+(is250(prod)?'color:#C2410C;background:#FFEDD5;padding:2px 8px;border-radius:6px':'')+'">'+esc(prod)+'</b></div>'+
     '<div style="'+r+'"><span style="'+m+'">Quantity</span><b>'+esc(o.boxes)+' boxes</b></div>'+
     '<div style="'+r+';border-bottom:none"><span style="'+m+'">Order date</span><b>'+fmt(o.createdAt)+'</b></div></div>';}
 function defAddr(key){return (addrDefaults[key]&&addrDefaults[key].address)||"";}
 function sendSupplier(id){var o=null;for(var i=0;i<orders.length;i++){if(orders[i].id===id){o=orders[i];break;}}if(!o)return;var so=supOrders[id];var k=coKey(o.company);
-  if(so){var av=so.address||defAddr(k);var cq=esc(o.company).replace(/\x27/g,"");$("sheet").innerHTML='<h3>Supplier order</h3>'+supRows(o)+
+  if(so){var av=so.address||defAddr(k);var cq=esc(o.company).replace(/\x27/g,"");$("sheet").innerHTML='<h3>Supplier order</h3>'+supRows(o,so.product)+(is250(so.product)?'<div style="background:#F97316;color:#fff;font-weight:800;border-radius:10px;padding:8px 12px;margin-bottom:8px;text-align:center">⚠ 250 ML ORDER</div>':'')+
       '<label style="font-size:13px;color:var(--mute);font-weight:600">📍 Delivery location — address or Google Maps link</label>'+
       '<textarea id="supAddrEdit" rows="3" style="width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;font-size:14px;margin:4px 0 2px;box-sizing:border-box" placeholder="Paste a Google Maps link or type the address">'+esc(av)+'</textarea>'+
       '<div id="addrMsg" style="display:none;font-size:12px;font-weight:700;margin-top:4px"></div>'+
@@ -298,7 +300,11 @@ function sendSupplier(id){var o=null;for(var i=0;i<orders.length;i++){if(orders[
       (hasSticker(k)?'<div class="acts"><button class="sm b-violet" onclick="viewSticker(\''+k+'\')">📎 View sticker</button><button class="sm b-out" onclick="pickSticker(\''+k+'\',\''+cq+'\',\''+id+'\')">Replace</button></div>':'<div class="acts"><button class="sm b-out" onclick="pickSticker(\''+k+'\',\''+cq+'\',\''+id+'\')">📎 Upload sticker</button></div>')+
       '<button class="cancel" onclick="closeSheet()">Close</button>';$("scrim").classList.add("open");return;}
   var pre=defAddr(k);var fromCust=pre.indexOf("maps?q=")>-1;
-  $("sheet").innerHTML='<h3>Send to supplier</h3>'+supRows(o)+
+  $("sheet").innerHTML='<h3>Send to supplier</h3>'+supRows(o,PROD200)+
+    '<label style="font-size:13px;color:var(--mute);font-weight:600">Bottle size</label>'+
+    '<select id="supProd" onchange="prodHi()" style="width:100%;padding:12px;border:2px solid var(--line);border-radius:10px;font-size:15px;font-weight:700;margin:4px 0 4px;background:#fff">'+
+      '<option value="'+PROD200+'" selected>200 ml water bottles (48 per box)</option><option value="'+PROD250+'">250 ml water bottles</option></select>'+
+    '<div id="prodWarn" style="display:none;background:#F97316;color:#fff;font-weight:800;border-radius:10px;padding:8px 12px;margin:2px 0 10px;text-align:center">⚠ 250 ML ORDER — the supplier will see this highlighted</div>'+
     '<label style="font-size:13px;color:var(--mute);font-weight:600">Delivery location — address or Google Maps link</label>'+
     '<textarea id="supAddr" rows="3" style="width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;font-size:14px;margin:4px 0 2px;box-sizing:border-box" placeholder="Enter address or paste a Google Maps link">'+esc(pre)+'</textarea>'+
     '<div style="font-size:12px;color:'+(fromCust?'#0D9488':'var(--mute)')+';margin-bottom:6px">'+(fromCust?'📍 Location shared by the customer — tap below to verify.':(pre?'Saved for '+esc(o.company)+' — edit if needed.':'Enter once, or ask the customer to tap "Share my location" in their app.'))+'</div>'+
@@ -319,10 +325,13 @@ function saveSupAddr(id){var v=(($("supAddrEdit")&&$("supAddrEdit").value)||"").
     m.style.color="var(--green)";m.textContent="✓ Location updated. The supplier sees it now (and gets a notification on Android).";
   }).catch(function(){m.style.color="var(--red)";m.textContent="Could not save. Check internet.";});}
 function openSupMap(){var v=(($("supAddr")&&$("supAddr").value)||"").trim();if(!v){alert("No location yet. Ask the customer to share their location, or paste a Google Maps link.");return;}window.location.href=mapsLink(v);}
+function prodHi(){var sel=$("supProd");if(!sel)return;var big=is250(sel.value);
+  sel.style.background=big?"#FFEDD5":"#fff";sel.style.borderColor=big?"#F97316":"var(--line)";sel.style.color=big?"#C2410C":"";
+  $("prodWarn").style.display=big?"block":"none";var c=$("prodCell");if(c){c.textContent=sel.value;c.style.cssText=big?"color:#C2410C;background:#FFEDD5;padding:2px 8px;border-radius:6px":"";}}
 function confirmSupplier(id){var o=null;for(var i=0;i<orders.length;i++){if(orders[i].id===id){o=orders[i];break;}}if(!o)return;
   var addr=(($("supAddr")&&$("supAddr").value)||"").trim();var k=coKey(o.company);
   if(addr){db.collection("addrDefaults").doc(k).set({company:o.company||"",address:addr,updatedAt:Date.now()}).catch(function(){});}
-  db.collection("supplierOrders").doc(id).set({company:o.company||"",product:"200ml Box (48 bottles)",boxes:o.boxes||0,address:addr,schedule:!!o.schedule,deliverTs:o.deliverTs||0,sticker:hasSticker(k),createdAt:o.createdAt||Date.now(),supStatus:"sent",sentAt:Date.now()}).then(function(){closeSheet();}).catch(function(){alert("Could not send to supplier. Check internet.");});}
+  db.collection("supplierOrders").doc(id).set({company:o.company||"",product:(($("supProd")&&$("supProd").value)||PROD200),boxes:o.boxes||0,address:addr,schedule:!!o.schedule,deliverTs:o.deliverTs||0,sticker:hasSticker(k),createdAt:o.createdAt||Date.now(),supStatus:"sent",sentAt:Date.now()}).then(function(){closeSheet();}).catch(function(){alert("Could not send to supplier. Check internet.");});}
 function saveSupPdfOwner(id,useBox){var o=null;for(var i=0;i<orders.length;i++){if(orders[i].id===id){o=orders[i];break;}}if(!o)return;var addr=useBox?(($("supAddr")&&$("supAddr").value)||"").trim():((supOrders[id]&&supOrders[id].address)||defAddr(coKey(o.company)));saveSupPdf({company:o.company,boxes:o.boxes,address:addr,createdAt:o.createdAt,deliverTs:o.deliverTs});}
 function showBanner(t){var b=$("banner");b.textContent=t;b.classList.add("show");try{if(navigator.vibrate)navigator.vibrate([200,100,200]);}catch(e){}setTimeout(function(){b.classList.remove("show");},4000);}
 db.collection("callDefaults").onSnapshot(function(s){callDefaults={};s.docs.forEach(function(d){callDefaults[d.id]=d.data();});},function(){});

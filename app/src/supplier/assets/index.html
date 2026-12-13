@@ -134,6 +134,8 @@ function fmt(ms){try{return new Date(ms).toLocaleString('en-IN',{day:'numeric',m
 function fmtD(ms){try{return new Date(ms).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});}catch(e){return "";}}
 function phoneKey(p){return String(p||"").replace(/\D/g,"")||"unknown";}
 function coKey(s){return (String(s||"").trim().toLowerCase().replace(/[^a-z0-9]+/g,"_"))||"unknown";}
+var PROD200="200ml Box (48 bottles)",PROD250="250ml Box";
+function is250(p){return /250/.test(String(p||""));}
 function mapsLink(a){a=String(a||"").trim();if(/^https?:\/\//i.test(a))return a;return "https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(a);}
 function dial(n){var num=String(n).replace(/[^0-9+]/g,"");if(window.AndroidApp&&AndroidApp.dial){AndroidApp.dial(num);}else{window.location.href="tel:"+num;}}
 function invoiceHtml(o){
@@ -214,8 +216,9 @@ function render(){
     if(o.address)b+='<a class="sm b-teal" style="text-decoration:none" href="'+mapsLink(o.address)+'">📍 Open in Maps</a>';
     if(o.sticker)b+='<button class="sm b-violet" onclick="supSticker(\''+o.id+'\')">📎 Sticker PDF</button>';
     var ph=acc?'<span class="pill p-done">ACCEPTED</span>':'<span class="pill p-new">NEW</span>';
-    return '<div class="card"><div class="row"><div><div class="nm">'+esc(o.company)+'</div>'+
-      '<div style="font-size:13px;color:var(--mute)">200ml Box (48 bottles) &#183; '+esc(o.boxes)+' box'+(o.boxes>1?'es':'')+'</div>'+
+    var big=is250(o.product);if(big)ph='<span class="pill" style="background:#F97316;color:#fff;font-size:13px">250 ML</span><br>'+ph;
+    return '<div class="card"'+(big?' style="border:3px solid #F97316;background:#FFF7ED"':'')+'>'+(big?'<div style="background:#F97316;color:#fff;font-weight:800;border-radius:8px;padding:6px 10px;margin-bottom:8px;text-align:center">⚠ 250 ML ORDER</div>':'')+'<div class="row"><div><div class="nm">'+esc(o.company)+'</div>'+
+      '<div style="font-size:13px;'+(big?'color:#C2410C;font-weight:800':'color:var(--mute)')+'">'+esc(o.product||PROD200)+' &#183; '+esc(o.boxes)+' box'+(o.boxes>1?'es':'')+'</div>'+
       (o.address?'<div style="font-size:12px;color:var(--text);margin-top:2px">📍 '+esc(o.address)+'</div>':'')+
       '<div style="font-size:12px;color:var(--mute)">'+fmt(o.createdAt||o.sentAt)+'</div></div>'+
       '<div style="text-align:right">'+ph+'</div></div>'+

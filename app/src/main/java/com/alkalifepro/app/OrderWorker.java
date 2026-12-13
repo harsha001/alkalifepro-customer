@@ -168,7 +168,7 @@ public class OrderWorker extends Worker {
             }
             case 2: return co + " reported a payment — please verify";
             case 3: return "Supplier accepted the order for " + co;
-            case 4: return co + " — " + boxes + " box" + (boxes == 1 ? "" : "es") + ". Tap to accept.";
+            case 4: return (str(f, "product").contains("250") ? "250 ML ORDER — " : "") + co + " — " + boxes + " box" + (boxes == 1 ? "" : "es") + ". Tap to accept.";
             case 5: return "Your invoice is ready. Tap to view and pay.";
             case 6: return "ALKALIFE PRO accepted your order. Thank you!";
             case 8: return co + " — new delivery location. Tap Open in Maps.";
