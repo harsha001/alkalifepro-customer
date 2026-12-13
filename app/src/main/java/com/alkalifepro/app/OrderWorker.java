@@ -59,6 +59,8 @@ public class OrderWorker extends Worker {
                 scan("supplierOrders", "acceptedAt", "Supplier accepted", 3);
             } else if ("supplier".equals(flavor)) {
                 scan("supplierOrders", "sentAt", "New order from ALKALIFE PRO", 4);
+                scan("supplierOrders", "addrAt", "Delivery location updated", 8);
+                scan("supplierOrders", "stickerAt", "Sticker PDF added", 9);
             } else {
                 scan("orders", "acceptedAtOwner", "Order accepted", 6);
                 scan("orders", "invoiceSentAt", "Invoice received", 5);
@@ -169,6 +171,8 @@ public class OrderWorker extends Worker {
             case 4: return co + " — " + boxes + " box" + (boxes == 1 ? "" : "es") + ". Tap to accept.";
             case 5: return "Your invoice is ready. Tap to view and pay.";
             case 6: return "ALKALIFE PRO accepted your order. Thank you!";
+            case 8: return co + " — new delivery location. Tap Open in Maps.";
+            case 9: return co + " — sticker PDF is ready to view.";
             case 7: {
                 String dd = str(f, "deliverDate");
                 String tt = str(f, "deliverTime");

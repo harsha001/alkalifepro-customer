@@ -264,15 +264,16 @@ function purgeTrash(g){
   }).then(function(){openTrash();}).catch(function(){alert("Could not delete. Check internet.");});
 }
 function hasSticker(key){return !!(stickerDefaults[key]&&stickerDefaults[key].pdf);}
-function pickSticker(key,company){stickerTarget={key:key,company:company};var si=$("stickerInput");si.value="";si.click();}
+function syncStickerFlag(key,on){var n=0,now=Date.now();Object.keys(supOrders).forEach(function(id){var so=supOrders[id];if(so&&coKey(so.company)===key){n++;db.collection("supplierOrders").doc(id).update(on?{sticker:true,stickerAt:now}:{sticker:false}).catch(function(){});}});return n;}
+function pickSticker(key,company,reopen){stickerTarget={key:key,company:company,reopen:reopen||""};var si=$("stickerInput");si.value="";si.click();}
 function onStickerPicked(){var si=$("stickerInput");var f=si.files&&si.files[0];if(!f||!stickerTarget)return;var t=stickerTarget;
   if(f.type&&f.type.indexOf("pdf")<0&&!/\.pdf$/i.test(f.name||"")){alert("Please choose a PDF file.");return;}
   var fr=new FileReader();
   fr.onload=function(){var d=fr.result;if(!d||d.length>1000000){alert("That PDF is too large. Please use a smaller PDF (under about 700 KB).");return;}
-    db.collection("stickerDefaults").doc(t.key).set({company:t.company,pdf:d,filename:f.name||"sticker.pdf",updatedAt:Date.now()}).then(function(){alert("✓ Sticker saved for "+t.company+".\nIt will be sent to the supplier with every order.");}).catch(function(){alert("Could not save. Try a smaller PDF or check your internet.");});};
+    db.collection("stickerDefaults").doc(t.key).set({company:t.company,pdf:d,filename:f.name||"sticker.pdf",updatedAt:Date.now()}).then(function(){var n=syncStickerFlag(t.key,true);alert("✓ Sticker saved for "+t.company+".\nIt will be sent to the supplier with every order."+(n?"\nAlso updated on "+n+" order(s) already sent to the supplier.":""));if(t.reopen)sendSupplier(t.reopen);}).catch(function(){alert("Could not save. Try a smaller PDF or check your internet.");});};
   fr.onerror=function(){alert("Could not read the file.");};
   fr.readAsDataURL(f);}
-function removeSticker(key){if(!confirm("Remove the saved sticker for this customer?"))return;db.collection("stickerDefaults").doc(key).delete().then(function(){openCustomers();}).catch(function(){alert("Could not remove.");});}
+function removeSticker(key){if(!confirm("Remove the saved sticker for this customer?"))return;db.collection("stickerDefaults").doc(key).delete().then(function(){syncStickerFlag(key,false);openCustomers();}).catch(function(){alert("Could not remove.");});}
 function viewSticker(key){var s=stickerDefaults[key];if(s&&s.pdf)openStoredPdf(s.pdf,s.filename);else alert("No sticker saved.");}
 db.collection("customers").onSnapshot(function(s){customers={};s.docs.forEach(function(d){customers[d.id]=d.data();});render();},function(){});
 db.collection("supplierOrders").onSnapshot(function(s){
@@ -288,10 +289,13 @@ function supRows(o){var r='display:flex;justify-content:space-between;padding:8p
     '<div style="'+r+';border-bottom:none"><span style="'+m+'">Order date</span><b>'+fmt(o.createdAt)+'</b></div></div>';}
 function defAddr(key){return (addrDefaults[key]&&addrDefaults[key].address)||"";}
 function sendSupplier(id){var o=null;for(var i=0;i<orders.length;i++){if(orders[i].id===id){o=orders[i];break;}}if(!o)return;var so=supOrders[id];var k=coKey(o.company);
-  if(so){var av=so.address||defAddr(k);$("sheet").innerHTML='<h3>Supplier order</h3>'+supRows(o)+
-      (av?'<div style="font-size:13px;margin:6px 0"><b>📍 Delivery location sent:</b><br>'+esc(av)+'</div><div class="acts"><a class="sm b-teal" style="text-decoration:none" href="'+mapsLink(av)+'">📍 Open in Maps</a></div>':'')+
+  if(so){var av=so.address||defAddr(k);var cq=esc(o.company).replace(/\x27/g,"");$("sheet").innerHTML='<h3>Supplier order</h3>'+supRows(o)+
+      '<label style="font-size:13px;color:var(--mute);font-weight:600">📍 Delivery location — address or Google Maps link</label>'+
+      '<textarea id="supAddrEdit" rows="3" style="width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;font-size:14px;margin:4px 0 2px;box-sizing:border-box" placeholder="Paste a Google Maps link or type the address">'+esc(av)+'</textarea>'+
+      '<div id="addrMsg" style="display:none;font-size:12px;font-weight:700;margin-top:4px"></div>'+
+      '<div class="acts"><button class="sm b-green" onclick="saveSupAddr(\''+id+'\')">💾 Save location</button><button class="sm b-teal" onclick="openSupMapEdit()">📍 Open in Maps</button></div>'+
       '<div style="font-size:13px;color:'+(so.supStatus==="accepted"?"var(--green)":"var(--mute)")+';margin-top:8px">'+(so.supStatus==="accepted"?"✅ Supplier has accepted this order.":"⏳ Sent. Waiting for the supplier to accept.")+'</div>'+
-      (hasSticker(k)?'<div class="acts"><button class="sm b-violet" onclick="viewSticker(\''+k+'\')">📎 View sticker</button><button class="sm b-out" onclick="pickSticker(\''+k+'\',\''+esc(o.company).replace(/\x27/g,"")+'\')">Replace</button></div>':'<div class="acts"><button class="sm b-out" onclick="pickSticker(\''+k+'\',\''+esc(o.company).replace(/\x27/g,"")+'\')">📎 Upload sticker</button></div>')+
+      (hasSticker(k)?'<div class="acts"><button class="sm b-violet" onclick="viewSticker(\''+k+'\')">📎 View sticker</button><button class="sm b-out" onclick="pickSticker(\''+k+'\',\''+cq+'\',\''+id+'\')">Replace</button></div>':'<div class="acts"><button class="sm b-out" onclick="pickSticker(\''+k+'\',\''+cq+'\',\''+id+'\')">📎 Upload sticker</button></div>')+
       '<button class="cancel" onclick="closeSheet()">Close</button>';$("scrim").classList.add("open");return;}
   var pre=defAddr(k);var fromCust=pre.indexOf("maps?q=")>-1;
   $("sheet").innerHTML='<h3>Send to supplier</h3>'+supRows(o)+
@@ -306,6 +310,14 @@ function sendSupplier(id){var o=null;for(var i=0;i<orders.length;i++){if(orders[
     '<button class="save" style="background:#0D9488" onclick="confirmSupplier(\''+id+'\')">Confirm &amp; send to supplier</button>'+
     '<button class="cancel" onclick="closeSheet()">Cancel</button>';
   $("scrim").classList.add("open");}
+function openSupMapEdit(){var v=(($("supAddrEdit")&&$("supAddrEdit").value)||"").trim();if(!v){alert("Enter a location first.");return;}window.location.href=mapsLink(v);}
+function saveSupAddr(id){var v=(($("supAddrEdit")&&$("supAddrEdit").value)||"").trim();var m=$("addrMsg");var so=supOrders[id];if(!so)return;
+  if(!v){m.style.display="block";m.style.color="var(--red)";m.textContent="Enter an address or paste a Google Maps link.";return;}
+  var now=Date.now();m.style.display="block";m.style.color="var(--mute)";m.textContent="Saving…";
+  db.collection("supplierOrders").doc(id).update({address:v,addrAt:now}).then(function(){
+    db.collection("addrDefaults").doc(coKey(so.company)).set({company:so.company||"",address:v,updatedAt:now}).catch(function(){});
+    m.style.color="var(--green)";m.textContent="✓ Location updated. The supplier sees it now (and gets a notification on Android).";
+  }).catch(function(){m.style.color="var(--red)";m.textContent="Could not save. Check internet.";});}
 function openSupMap(){var v=(($("supAddr")&&$("supAddr").value)||"").trim();if(!v){alert("No location yet. Ask the customer to share their location, or paste a Google Maps link.");return;}window.location.href=mapsLink(v);}
 function confirmSupplier(id){var o=null;for(var i=0;i<orders.length;i++){if(orders[i].id===id){o=orders[i];break;}}if(!o)return;
   var addr=(($("supAddr")&&$("supAddr").value)||"").trim();var k=coKey(o.company);
