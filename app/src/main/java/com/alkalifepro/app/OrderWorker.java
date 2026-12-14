@@ -61,10 +61,12 @@ public class OrderWorker extends Worker {
                 scan("supplierOrders", "sentAt", "New order from ALKALIFE PRO", 4);
                 scan("supplierOrders", "addrAt", "Delivery location updated", 8);
                 scan("supplierOrders", "stickerAt", "Sticker PDF added", 9);
+                scan("supplierOrders", "editedAt", "Order changed by ALKALIFE PRO", 10);
             } else {
                 scan("orders", "acceptedAtOwner", "Order accepted", 6);
                 scan("orders", "invoiceSentAt", "Invoice received", 5);
                 scan("announcements", "sentAt", "Delivery update", 7);
+                scan("orders", "editedAt", "Your order was updated", 11);
                 checkReorderReminder();
             }
             if (first) prefs().edit().putBoolean("seeded", true).apply();
@@ -134,7 +136,7 @@ public class OrderWorker extends Worker {
                     JSONObject bo = f.optJSONObject("byOwner");
                     if (bo != null && bo.optBoolean("booleanValue", false)) continue; // owner created it
                 }
-                if (kind == 5 || kind == 6 || kind == 7) {
+                if (kind == 5 || kind == 6 || kind == 7 || kind == 11) {
                     String ph = str(f, "phone");
                     if (myId == null || myId.length() == 0 || !myId.equals(ph)) continue;
                 }
@@ -177,6 +179,8 @@ public class OrderWorker extends Worker {
             case 6: return "ALKALIFE PRO accepted your order. Thank you!";
             case 8: return co + " — new delivery location. Tap Open in Maps.";
             case 9: return co + " — sticker PDF is ready to view.";
+            case 10: return (str(f, "product").contains("250") ? "250 ML ORDER — " : "") + co + " — now " + boxes + " box" + (boxes == 1 ? "" : "es") + ". Please check the order.";
+            case 11: return "Your order is now " + boxes + " box" + (boxes == 1 ? "" : "es") + ". Open the app to see the details.";
             case 7: {
                 String dd = str(f, "deliverDate");
                 String tt = str(f, "deliverTime");
