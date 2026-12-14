@@ -300,12 +300,16 @@ function renderMine(){
         b+='<button class="sm b-dis" disabled title="Upload the payment screenshot first">I&#39;ve paid</button>';
       }
     }
+    if(o.delivAddr)b+='<a class="sm b-teal" style="text-decoration:none" href="'+mapsLink(o.delivAddr)+'">📍 Delivery location</a>';
+    if(o.hasSticker)b+='<button class="sm b-violet" onclick="custSticker(\''+o.id+'\')">📎 View sticker</button>';
     var aw=(o.invoiceSent&&!o.paid&&o.customerPaid)?'<div class="await">✓ Payment reported — awaiting confirmation</div>':'';
     var sch=(o.schedule&&o.deliverTs)?'<div style="font-size:12px;color:#0D9488;font-weight:700;margin-top:2px">📅 Scheduled for '+fmtD(o.deliverTs)+'</div>':'';
     return '<div class="card"><div class="row"><div><div class="nm">'+esc(o.boxes)+' box'+(o.boxes>1?'es':'')+'</div><div style="font-size:12px;color:var(--mute)">'+fmt(o.createdAt)+'</div>'+sch+'</div>'+
       '<div style="text-align:right;display:flex;flex-direction:column;gap:4px;align-items:flex-end">'+st+' '+inv+' '+pd+'</div></div>'+(b?'<div class="acts">'+b+'</div>':'')+aw+'</div>';
   }).join("");
 }
+function custSticker(id){var o=findMine(id);if(!o)return;
+  db.collection("stickerDefaults").doc(coKey(o.company)).get().then(function(d){if(d.exists&&d.data().pdf){openStoredPdf(d.data().pdf,d.data().filename||"sticker.pdf");}else{alert("Sticker not available.");}}).catch(function(){alert("Could not open the sticker. Check internet.");});}
 function findMine(id){for(var i=0;i<mine.length;i++){if(mine[i].id===id)return mine[i];}return null;}
 function closeSheet(){$("scrim").classList.remove("open");}
 $("scrim").addEventListener("click",function(e){if(e.target===$("scrim"))closeSheet();});

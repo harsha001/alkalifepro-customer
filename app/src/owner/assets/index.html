@@ -282,8 +282,16 @@ db.collection("customers").onSnapshot(function(s){customers={};s.docs.forEach(fu
 db.collection("supplierOrders").onSnapshot(function(s){
   var prev=supOrders;supOrders={};s.docs.forEach(function(d){supOrders[d.id]=d.data();});
   if(!supFirst){s.docChanges().forEach(function(ch){if(ch.type!=="removed"){var x=ch.doc.data();var p=prev[ch.doc.id];if(x.supStatus==="accepted"&&(!p||p.supStatus!=="accepted")&&!ch.doc.metadata.hasPendingWrites){showBanner("✅ Supplier accepted: "+(x.company||"order"));}}});}
-  supFirst=false;render();
+  supFirst=false;render();mirrorToOrders();
 },function(){});
+var mirrorPend={};
+function mirrorToOrders(){ // keep the customer's order in step with what the supplier was sent
+  if(first)return;
+  Object.keys(supOrders).forEach(function(id){var so=supOrders[id],o=findOrder(id);if(!so||!o)return;
+    var a=String(so.address||""),st=!!so.sticker;
+    if((o.delivAddr||"")===a&&!!o.hasSticker===st){delete mirrorPend[id];return;}
+    var sig=a+"|"+st;if(mirrorPend[id]===sig)return;mirrorPend[id]=sig;
+    db.collection("orders").doc(id).update({delivAddr:a,hasSticker:st}).catch(function(){delete mirrorPend[id];});});}
 function supRows(o,prod){prod=prod||PROD200;var r='display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px';var m='color:var(--mute)';
   return '<div style="border:1px solid var(--line);border-radius:10px;padding:2px 14px;margin:6px 0 10px">'+
     '<div style="'+r+'"><span style="'+m+'">Company</span><b>'+esc(o.company)+'</b></div>'+
@@ -464,7 +472,7 @@ function alertNew(){showBanner("🔔 New order!");}
 db.collection("orders").orderBy("createdAt","desc").onSnapshot(function(snap){
   $("conn").style.display="none";
   if(!first){snap.docChanges().forEach(function(ch){if(ch.type==="added"&&!ch.doc.metadata.hasPendingWrites){alertNew();}});}
-  orders=snap.docs.map(function(d){var x=d.data();x.id=d.id;return x;});first=false;render();cleanupProofs();
+  orders=snap.docs.map(function(d){var x=d.data();x.id=d.id;return x;});first=false;render();mirrorToOrders();cleanupProofs();
 },function(){$("conn").textContent="Connection problem.";});
 function closeSheet(){$("scrim").classList.remove("open");}
 $("scrim").addEventListener("click",function(e){if(e.target===$("scrim"))closeSheet();});
