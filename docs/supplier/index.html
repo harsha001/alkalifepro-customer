@@ -215,11 +215,13 @@ function render(){
     var b=acc?'<button class="sm b-green" disabled>Accepted ✓</button>':'<button class="sm b-blue" onclick="accept(\''+o.id+'\')">✓ Accept order</button>';
     if(o.address)b+='<a class="sm b-teal" style="text-decoration:none" href="'+mapsLink(o.address)+'">📍 Open in Maps</a>';
     if(o.sticker)b+='<button class="sm b-violet" onclick="supSticker(\''+o.id+'\')">📎 Sticker PDF</button>';
+    if(o.contactPhone)b+='<a class="sm b-green" style="text-decoration:none" href="tel:'+esc(o.contactPhone)+'">📞 Call '+esc(o.contactPhone)+'</a>';
     var ph=acc?'<span class="pill p-done">ACCEPTED</span>':'<span class="pill p-new">NEW</span>';
     var big=is250(o.product);if(big)ph='<span class="pill" style="background:#F97316;color:#fff;font-size:13px">250 ML</span><br>'+ph;
     return '<div class="card"'+(big?' style="border:3px solid #F97316;background:#FFF7ED"':'')+'>'+(big?'<div style="background:#F97316;color:#fff;font-weight:800;border-radius:8px;padding:6px 10px;margin-bottom:8px;text-align:center">⚠ 250 ML ORDER</div>':'')+'<div class="row"><div><div class="nm">'+esc(o.company)+'</div>'+
       '<div style="font-size:13px;'+(big?'color:#C2410C;font-weight:800':'color:var(--mute)')+'">'+esc(o.product||PROD200)+' &#183; '+esc(o.boxes)+' box'+(o.boxes>1?'es':'')+'</div>'+
       (o.address?'<div style="font-size:12px;color:var(--text);margin-top:2px">📍 '+esc(o.address)+'</div>':'')+
+      (o.contactPhone?'<div style="font-size:13px;color:#15803D;font-weight:700;margin-top:2px">📞 Delivery contact: '+esc(o.contactPhone)+'</div>':'')+
       '<div style="font-size:12px;color:var(--mute)">'+fmt(o.createdAt||o.sentAt)+'</div></div>'+
       '<div style="text-align:right">'+ph+'</div></div>'+
       '<div class="acts">'+b+'</div></div>';

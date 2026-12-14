@@ -326,13 +326,32 @@ function supRows(o,prod){prod=prod||PROD200;var r='display:flex;justify-content:
     '<div style="'+r+'"><span style="'+m+'">Product</span><b id="prodCell" style="'+(is250(prod)?'color:#C2410C;background:#FFEDD5;padding:2px 8px;border-radius:6px':'')+'">'+esc(prod)+'</b></div>'+
     '<div style="'+r+'"><span style="'+m+'">Quantity</span><b>'+esc(o.boxes)+' boxes</b></div>'+
     '<div style="'+r+';border-bottom:none"><span style="'+m+'">Order date</span><b>'+fmt(o.createdAt)+'</b></div></div>';}
+function cpPicker(mode,other,custPh){
+  function btn(m,label){var on=mode===m;return '<button type="button" class="sm" data-cp="'+m+'" onclick="cpSet(\''+m+'\')" style="background:'+(on?'#1D4ED8':'#fff')+';color:'+(on?'#fff':'var(--text)')+';border:2px solid '+(on?'#1D4ED8':'var(--line)')+'">'+label+'</button>';}
+  return '<label style="margin-top:10px">📞 Delivery contact number for the supplier (optional)</label>'+
+    '<input type="hidden" id="cpMode" value="'+mode+'"><input type="hidden" id="cpCust" value="'+esc(custPh||"")+'">'+
+    '<div class="acts" style="flex-wrap:wrap">'+btn("none","🔒 Don't share")+btn("customer","👤 Customer's number")+btn("other","✏️ Other number")+'</div>'+
+    '<input id="cpOther" type="tel" maxlength="10" inputmode="numeric" placeholder="Other 10-digit mobile number" value="'+esc(other||"")+'" style="display:'+(mode==="other"?'block':'none')+';margin-top:6px">'+
+    '<div id="cpNote" style="font-size:12px;margin-top:4px;font-weight:700"></div>';}
+function cpSet(m){$("cpMode").value=m;document.querySelectorAll("[data-cp]").forEach(function(b){var on=b.getAttribute("data-cp")===m;b.style.background=on?"#1D4ED8":"#fff";b.style.color=on?"#fff":"var(--text)";b.style.borderColor=on?"#1D4ED8":"var(--line)";});
+  $("cpOther").style.display=m==="other"?"block":"none";cpNoteUpd();if(m==="other")$("cpOther").focus();}
+function cpNoteUpd(){var m=$("cpMode").value,n=$("cpNote");
+  if(m==="none"){n.style.color="var(--red)";n.textContent="🔒 No phone number will be shared with the supplier.";}
+  else if(m==="customer"){var c=$("cpCust").value;n.style.color=c?"#0D9488":"var(--red)";n.textContent=c?"The supplier will see: "+c:"This order has no customer number — choose Other number.";}
+  else{n.style.color="#0D9488";n.textContent="The supplier will see the number you type above.";}}
+function cpValue(){var m=$("cpMode")?$("cpMode").value:"none";
+  if(m==="customer"){var c=String($("cpCust").value||"").replace(/[^0-9]/g,"");if(!/^[0-9]{10}$/.test(c))return {err:"This order has no 10-digit customer number. Choose Other number or Don't share."};return {mode:m,phone:c};}
+  if(m==="other"){var o=String($("cpOther").value||"").replace(/[^0-9]/g,"");if(!/^[0-9]{10}$/.test(o))return {err:"Enter a 10-digit mobile number for the supplier, or choose Don't share."};return {mode:m,phone:o};}
+  return {mode:"none",phone:""};}
 function defAddr(key){return (addrDefaults[key]&&addrDefaults[key].address)||"";}
-function sendSupplier(id){var o=null;for(var i=0;i<orders.length;i++){if(orders[i].id===id){o=orders[i];break;}}if(!o)return;var so=supOrders[id];var k=coKey(o.company);
+function sendSupplier(id){setTimeout(function(){if($("cpMode"))cpNoteUpd();},0);var o=null;for(var i=0;i<orders.length;i++){if(orders[i].id===id){o=orders[i];break;}}if(!o)return;var so=supOrders[id];var k=coKey(o.company);
   if(so){var av=so.address||defAddr(k);var cq=esc(o.company).replace(/\x27/g,"");$("sheet").innerHTML='<h3>Supplier order</h3>'+supRows(o,so.product)+(is250(so.product)?'<div style="background:#F97316;color:#fff;font-weight:800;border-radius:10px;padding:8px 12px;margin-bottom:8px;text-align:center">⚠ 250 ML ORDER</div>':'')+
       '<label style="font-size:13px;color:var(--mute);font-weight:600">📍 Delivery location — address or Google Maps link</label>'+
       '<textarea id="supAddrEdit" rows="3" style="width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;font-size:14px;margin:4px 0 2px;box-sizing:border-box" placeholder="Paste a Google Maps link or type the address">'+esc(av)+'</textarea>'+
       '<div id="addrMsg" style="display:none;font-size:12px;font-weight:700;margin-top:4px"></div>'+
       '<div class="acts"><button class="sm b-green" onclick="saveSupAddr(\''+id+'\')">💾 Save location</button><button class="sm b-teal" onclick="openSupMapEdit()">📍 Open in Maps</button></div>'+
+      cpPicker(so.contactMode||(so.contactPhone?"other":"none"),so.contactMode==="other"?so.contactPhone:"",o.phone)+
+      '<div class="acts"><button class="sm b-green" onclick="saveSupContact(\''+id+'\')">💾 Save number</button></div>'+
       '<div style="font-size:13px;color:'+(so.supStatus==="accepted"?"var(--green)":"var(--mute)")+';margin-top:8px">'+(so.supStatus==="accepted"?"✅ Supplier has accepted this order.":"⏳ Sent. Waiting for the supplier to accept.")+'</div>'+
       stickerThumb(k)+(hasSticker(k)?'<div class="acts"><button class="sm b-violet" onclick="viewSticker(\''+k+'\')">📎 View sticker</button><button class="sm b-out" onclick="pickSticker(\''+k+'\',\''+cq+'\',\''+id+'\')">Replace</button></div>':'<div class="acts"><button class="sm b-out" onclick="pickSticker(\''+k+'\',\''+cq+'\',\''+id+'\')">📎 Upload sticker</button></div>')+
       '<button class="cancel" onclick="closeSheet()">Close</button>';$("scrim").classList.add("open");return;}
@@ -349,11 +368,18 @@ function sendSupplier(id){var o=null;for(var i=0;i<orders.length;i++){if(orders[
     '<label style="margin-top:10px">Sticker PDF (sent to supplier with every order)</label>'+
     '<div style="font-size:12px;color:'+(hasSticker(k)?'#0D9488':'var(--mute)')+';margin-top:2px">'+(hasSticker(k)?'📎 Saved: '+esc((stickerDefaults[k]&&stickerDefaults[k].filename)||"sticker.pdf")+' — will be sent with this order.':'Optional. Upload once; it is saved as default and sent with every order for this customer.')+'</div>'+
     stickerThumb(k)+'<div class="acts"><button class="sm b-out" onclick="pickSticker(\''+k+'\',\''+esc(o.company).replace(/\x27/g,"")+'\');stickerTarget.sendNew=\''+id+'\'">📎 '+(hasSticker(k)?'Replace':'Upload')+' sticker from device</button>'+(hasSticker(k)?'<button class="sm b-violet" onclick="viewSticker(\''+k+'\')">👁 View</button>':'')+'</div>'+
-    '<div style="font-size:13px;color:var(--red);margin:8px 0 4px">🔒 The customer phone number will NOT be shared with the supplier.</div>'+
+    cpPicker((contactDefaults[k]&&contactDefaults[k].mode)||"none",(contactDefaults[k]&&contactDefaults[k].phone)||"",o.phone)+
     '<button class="save" style="background:#0D9488" onclick="confirmSupplier(\''+id+'\')">Confirm &amp; send to supplier</button>'+
     '<button class="cancel" onclick="closeSheet()">Cancel</button>';
   $("scrim").classList.add("open");}
 function openSupMapEdit(){var v=(($("supAddrEdit")&&$("supAddrEdit").value)||"").trim();if(!v){alert("Enter a location first.");return;}window.location.href=mapsLink(v);}
+function saveSupContact(id){var so=supOrders[id];if(!so)return;var cp=cpValue();var n=$("cpNote");
+  if(cp.err){n.style.color="var(--red)";n.textContent=cp.err;return;}
+  n.style.color="var(--mute)";n.textContent="Saving…";
+  db.collection("supplierOrders").doc(id).update({contactPhone:cp.phone,contactMode:cp.mode}).then(function(){
+    db.collection("contactDefaults").doc(coKey(so.company)).set({company:so.company||"",mode:cp.mode,phone:cp.mode==="other"?cp.phone:"",updatedAt:Date.now()}).catch(function(){});
+    n.style.color="var(--green)";n.textContent=cp.phone?"✓ Saved. The supplier now sees "+cp.phone+".":"✓ Saved. No number is shared with the supplier.";
+  }).catch(function(){n.style.color="var(--red)";n.textContent="Could not save. Check internet.";});}
 function saveSupAddr(id){var v=(($("supAddrEdit")&&$("supAddrEdit").value)||"").trim();var m=$("addrMsg");var so=supOrders[id];if(!so)return;
   if(!v){m.style.display="block";m.style.color="var(--red)";m.textContent="Enter an address or paste a Google Maps link.";return;}
   var now=Date.now();m.style.display="block";m.style.color="var(--mute)";m.textContent="Saving…";
@@ -366,9 +392,11 @@ function prodHi(){var sel=$("supProd");if(!sel)return;var big=is250(sel.value);
   sel.style.background=big?"#FFEDD5":"#fff";sel.style.borderColor=big?"#F97316":"var(--line)";sel.style.color=big?"#C2410C":"";
   $("prodWarn").style.display=big?"block":"none";var c=$("prodCell");if(c){c.textContent=sel.value;c.style.cssText=big?"color:#C2410C;background:#FFEDD5;padding:2px 8px;border-radius:6px":"";}}
 function confirmSupplier(id){var o=null;for(var i=0;i<orders.length;i++){if(orders[i].id===id){o=orders[i];break;}}if(!o)return;
+  var cp=cpValue();if(cp.err){alert(cp.err);return;}
+  db.collection("contactDefaults").doc(coKey(o.company)).set({company:o.company||"",mode:cp.mode,phone:cp.mode==="other"?cp.phone:"",updatedAt:Date.now()}).catch(function(){});
   var addr=(($("supAddr")&&$("supAddr").value)||"").trim();var k=coKey(o.company);
   if(addr){db.collection("addrDefaults").doc(k).set({company:o.company||"",address:addr,updatedAt:Date.now()}).catch(function(){});}
-  db.collection("supplierOrders").doc(id).set({company:o.company||"",product:(($("supProd")&&$("supProd").value)||PROD200),boxes:o.boxes||0,address:addr,schedule:!!o.schedule,deliverTs:o.deliverTs||0,sticker:hasSticker(k),createdAt:o.createdAt||Date.now(),supStatus:"sent",sentAt:Date.now()}).then(function(){closeSheet();}).catch(function(){alert("Could not send to supplier. Check internet.");});}
+  db.collection("supplierOrders").doc(id).set({company:o.company||"",product:(($("supProd")&&$("supProd").value)||PROD200),boxes:o.boxes||0,address:addr,schedule:!!o.schedule,deliverTs:o.deliverTs||0,sticker:hasSticker(k),contactPhone:cp.phone,contactMode:cp.mode,createdAt:o.createdAt||Date.now(),supStatus:"sent",sentAt:Date.now()}).then(function(){closeSheet();}).catch(function(){alert("Could not send to supplier. Check internet.");});}
 function saveSupPdfOwner(id,useBox){var o=null;for(var i=0;i<orders.length;i++){if(orders[i].id===id){o=orders[i];break;}}if(!o)return;var addr=useBox?(($("supAddr")&&$("supAddr").value)||"").trim():((supOrders[id]&&supOrders[id].address)||defAddr(coKey(o.company)));saveSupPdf({company:o.company,boxes:o.boxes,address:addr,createdAt:o.createdAt,deliverTs:o.deliverTs});}
 function showBanner(t){var b=$("banner");b.textContent=t;b.classList.add("show");try{if(navigator.vibrate)navigator.vibrate([200,100,200]);}catch(e){}setTimeout(function(){b.classList.remove("show");},4000);}
 db.collection("callDefaults").onSnapshot(function(s){callDefaults={};s.docs.forEach(function(d){callDefaults[d.id]=d.data();});},function(){});
@@ -376,6 +404,8 @@ var reminderDays={};
 db.collection("reminderDays").onSnapshot(function(s){reminderDays={};s.docs.forEach(function(d){reminderDays[d.id]=d.data();});},function(){});
 var addrDefaults={};
 db.collection("addrDefaults").onSnapshot(function(s){addrDefaults={};s.docs.forEach(function(d){addrDefaults[d.id]=d.data();});render();},function(){});
+var contactDefaults={};
+db.collection("contactDefaults").onSnapshot(function(s){contactDefaults={};s.docs.forEach(function(d){contactDefaults[d.id]=d.data();});},function(){});
 function pill(o){
   var st=o.status==="New"?'<span class="pill p-new">NEW</span>':o.status==="Accepted"?'<span class="pill p-sent">ACCEPTED</span>':o.status==="Sent"?'<span class="pill p-sent">SENT</span>':o.status==="Delivered"?'<span class="pill p-done">DELIVERED</span>':'';
   var iv=o.invoiceSent?'<span class="pill p-inv">INVOICED</span>':'';
