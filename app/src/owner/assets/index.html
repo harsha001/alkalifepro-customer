@@ -409,7 +409,7 @@ db.collection("prices").onSnapshot(function(s){prices={};s.docs.forEach(function
 var BOTTLES_PER_BOX=48;
 function priceOf(key){var p=prices[key];return (p&&+p.perBottle>0)?p:null;}
 function money(n){n=Math.round((+n||0)*100)/100;return "₹"+n.toLocaleString("en-IN",{minimumFractionDigits:n%1?2:0,maximumFractionDigits:2});}
-function orderPriceTotal(o,pct){var p=priceOf(coKey(o.company));if(!p)return 0;var t=p.perBottle*BOTTLES_PER_BOX*(+o.boxes||0);if(!p.inclGst)t=t*(1+(pct||5)/100);return Math.round(t);}
+function orderPriceTotal(o){var p=priceOf(coKey(o.company));if(!p)return 0;return Math.round(p.perBottle*BOTTLES_PER_BOX*(+o.boxes||0));} // prices always include 5% GST
 var contactDefaults={};
 db.collection("contactDefaults").onSnapshot(function(s){contactDefaults={};s.docs.forEach(function(d){contactDefaults[d.id]=d.data();});},function(){});
 function pill(o){
@@ -443,7 +443,7 @@ function render(){
     var sch=(o.schedule&&o.deliverTs)?'<div style="font-size:13px;color:#0D9488;font-weight:800;margin-top:2px">📅 Scheduled for '+fmtD(o.deliverTs)+'</div>':'';
     return '<div class="card"><div class="row"><div><div class="nm">'+esc(o.company)+'</div>'+
       '<div style="font-size:13px;color:var(--mute)">'+esc(o.boxes)+' box'+(o.boxes>1?'es':'')+' &#183; '+esc(o.phone)+'</div>'+
-      sch+(priceOf(coKey(o.company))?'<div style="font-size:12px;color:#0D9488;font-weight:700;margin-top:2px">💰 '+money(priceOf(coKey(o.company)).perBottle)+'/bottle · '+money(orderPriceTotal(o,5))+' for '+o.boxes+' box'+(o.boxes>1?'es':'')+(priceOf(coKey(o.company)).inclGst?'':' (incl. 5% GST)')+'</div>':'')+(o.byOwner?'<div style="font-size:12px;color:#1D4ED8;font-weight:800;margin-top:2px">📝 Created by you · update via WhatsApp</div>':'')+
+      sch+(priceOf(coKey(o.company))?'<div style="font-size:12px;color:#0D9488;font-weight:700;margin-top:2px">💰 '+money(priceOf(coKey(o.company)).perBottle)+'/bottle · '+money(orderPriceTotal(o))+' for '+o.boxes+' box'+(o.boxes>1?'es':'')+' incl. GST</div>':'')+(o.byOwner?'<div style="font-size:12px;color:#1D4ED8;font-weight:800;margin-top:2px">📝 Created by you · update via WhatsApp</div>':'')+
       '<div style="font-size:12px;color:var(--mute)">'+fmt(o.createdAt)+'</div></div>'+
       '<div style="text-align:right;display:flex;flex-direction:column;gap:4px;align-items:flex-end">'+pill(o)+'</div></div>'+
       '<div class="acts">'+b+'</div></div>';
@@ -644,7 +644,7 @@ function openCustomers(){
   custList=buildCustomers();
   var rows=custList.map(function(c,i){
     var num=defaultNum(c.key,c.last);
-    return '<div class="crow"><button class="cn" onclick="custDetail('+i+')"><div class="nm" style="font-size:15px">'+esc(c.company)+'</div><div style="font-size:12px;color:var(--mute)">'+(c.contact?esc(c.contact)+' · ':'')+esc(num)+' · '+(c.count?c.count+' order'+(c.count!=1?'s':''):'new — no orders yet')+'</div>'+(priceOf(c.key)?'<div style="font-size:12px;color:#0D9488;font-weight:800">💰 '+money(priceOf(c.key).perBottle)+'/bottle'+(priceOf(c.key).inclGst?' incl. GST':' + GST')+'</div>':'<div style="font-size:12px;color:#C2410C;font-weight:700">💰 No price set</div>')+'</button>'+
+    return '<div class="crow"><button class="cn" onclick="custDetail('+i+')"><div class="nm" style="font-size:15px">'+esc(c.company)+'</div><div style="font-size:12px;color:var(--mute)">'+(c.contact?esc(c.contact)+' · ':'')+esc(num)+' · '+(c.count?c.count+' order'+(c.count!=1?'s':''):'new — no orders yet')+'</div>'+(priceOf(c.key)?'<div style="font-size:12px;color:#0D9488;font-weight:800">💰 '+money(priceOf(c.key).perBottle)+'/bottle incl. GST</div>':'<div style="font-size:12px;color:#C2410C;font-weight:700">💰 No price set</div>')+'</button>'+
       '<button class="sm b-green" style="flex:0 0 auto;min-width:0;padding:9px 12px" onclick="dialIdx('+i+')">📞 Call</button></div>';
   }).join("");
   $("sheet").innerHTML='<h3>Customers</h3>'+(custList.length?rows:'<div class="empty">No customers yet.</div>')+'<button class="sm b-out" style="width:100%;margin-top:12px" onclick="openTrash()">🗑 Trash (restore deleted items)</button><button class="cancel" onclick="closeSheet()">Close</button>';
@@ -682,22 +682,21 @@ function sendAnnounce(){
 function dialIdx(i){var c=custList[i];if(c)dial(defaultNum(c.key,c.last));}
 function dialDef(){dial($("defNum").value);}
 function saveDefault(i){var c=custList[i];if(!c)return;var num=$("defNum").value.trim();if(!num){alert("Enter a number.");return;}db.collection("callDefaults").doc(c.key).set({company:c.company,number:num,updatedAt:Date.now()}).then(function(){var s=$("defSaved");if(s)s.style.display="block";}).catch(function(){alert("Could not save.");});}
-function priceEditor(key,company){var p=prices[key]||{};var has=+p.perBottle>0;var incl=has?!!p.inclGst:true;
+function priceEditor(key,company){var p=prices[key]||{};var has=+p.perBottle>0;
   return '<div style="background:#F0FDFA;border:1px solid #99F6E4;border-radius:12px;padding:12px;margin:10px 0">'+
-    '<label style="margin-top:0">💰 Price per bottle (₹)</label>'+
+    '<label style="margin-top:0">💰 Price per bottle (₹, incl. 5% GST)</label>'+
     '<input id="pbVal" type="number" step="0.01" min="0" inputmode="decimal" value="'+(has?p.perBottle:'')+'" placeholder="e.g. 4.50" oninput="pbCalc()">'+
-    '<label style="display:flex;align-items:center;gap:8px;font-weight:600;margin-top:8px"><input id="pbIncl" type="checkbox" style="width:20px;height:20px"'+(incl?' checked':'')+' onchange="pbCalc()"> Price includes GST</label>'+
     '<div id="pbCalc" style="font-size:13px;color:#0F766E;font-weight:700;margin-top:6px"></div>'+
     '<div id="pbMsg" style="display:none;font-size:12px;font-weight:700;margin-top:6px"></div>'+
     '<div class="acts"><button class="sm b-green" onclick="savePrice(\''+key+'\',\''+esc(company).replace(/\x27/g,"")+'\')">💾 '+(has?'Update':'Save')+' price</button>'+(has?'<button class="sm b-out" style="flex:0 0 auto;min-width:0;padding:9px 12px" onclick="clearPrice(\''+key+'\')">Clear</button>':'')+'</div>'+
     (has&&p.updatedAt?'<div style="font-size:11px;color:var(--mute);margin-top:4px">Last changed '+fmt(p.updatedAt)+'</div>':'')+
   '</div>';}
 function pbCalc(){var v=+($("pbVal").value||0),el=$("pbCalc");if(!el)return;if(!(v>0)){el.textContent="";return;}
-  var box=v*BOTTLES_PER_BOX;el.textContent="= "+money(box)+" per box of "+BOTTLES_PER_BOX+" bottles "+($("pbIncl").checked?"(incl. GST)":"(+ GST)");}
+  var box=v*BOTTLES_PER_BOX;el.innerHTML="= "+money(box)+" per box of "+BOTTLES_PER_BOX+" bottles (incl. 5% GST)<br><span style=\"font-weight:600;color:var(--mute)\">Before GST: "+money(v/1.05)+" per bottle · "+money(box/1.05)+" per box</span>";}
 function savePrice(key,company){var v=Math.round((+($("pbVal").value||0))*100)/100,m=$("pbMsg");m.style.display="block";
   if(!(v>0)){m.style.color="var(--red)";m.textContent="Enter the price per bottle, e.g. 4.50";return;}
   m.style.color="var(--mute)";m.textContent="Saving…";
-  db.collection("prices").doc(key).set({company:company,perBottle:v,inclGst:$("pbIncl").checked,updatedAt:Date.now()})
+  db.collection("prices").doc(key).set({company:company,perBottle:v,inclGst:true,updatedAt:Date.now()})
   .then(function(){m.style.color="var(--green)";m.textContent="✓ Saved: "+money(v)+" per bottle. New invoices for this customer will use it.";})
   .catch(function(){m.style.color="var(--red)";m.textContent="Could not save. Check internet.";});}
 function clearPrice(key){if(!confirm("Remove the saved price for this customer?"))return;db.collection("prices").doc(key).delete().then(function(){if(window._lastCust!=null)custDetail(window._lastCust);}).catch(function(){alert("Could not remove.");});}
@@ -757,7 +756,7 @@ function saveCustomerName(i){
     if(callDefaults[c.key]&&!callDefaults[newKey])batch.set(db.collection("callDefaults").doc(newKey),{company:nn,number:callDefaults[c.key].number||"",updatedAt:Date.now()});
     if(addrDefaults[c.key]&&!addrDefaults[newKey])batch.set(db.collection("addrDefaults").doc(newKey),{company:nn,address:addrDefaults[c.key].address||"",updatedAt:Date.now()});
     if(reminderDays[c.key]&&!reminderDays[newKey])batch.set(db.collection("reminderDays").doc(newKey),{company:nn,days:reminderDays[c.key].days||7,updatedAt:Date.now()});
-    if(prices[c.key]&&!prices[newKey])batch.set(db.collection("prices").doc(newKey),{company:nn,perBottle:prices[c.key].perBottle,inclGst:!!prices[c.key].inclGst,updatedAt:Date.now()});
+    if(prices[c.key]&&!prices[newKey])batch.set(db.collection("prices").doc(newKey),{company:nn,perBottle:prices[c.key].perBottle,inclGst:true,updatedAt:Date.now()});
   }
   msg.style.display="block";msg.style.color="var(--mute)";msg.textContent="Saving…";
   batch.commit().then(function(){openCustomers();}).catch(function(){msg.style.color="var(--red)";msg.textContent="Could not save. Check internet.";});
@@ -794,7 +793,7 @@ function openInvoice(id){
   var pct=c.gstPct||5;var preset=(pct==5||pct==9||pct==18)?String(pct):"custom";
   var prefillTotal=c.rate?Math.round(c.rate*o.boxes*(1+pct/100)):"";
   var pp=priceOf(coKey(o.company)),is250o=supOrders[o.id]&&is250(supOrders[o.id].product),priceNote="";
-  if(pp&&!is250o){prefillTotal=orderPriceTotal(o,pct);priceNote='💰 Filled from '+money(pp.perBottle)+'/bottle × '+BOTTLES_PER_BOX+' × '+o.boxes+' box'+(o.boxes>1?'es':'')+(pp.inclGst?'':' + GST')+'. You can change it.';}
+  if(pp&&!is250o){prefillTotal=orderPriceTotal(o);priceNote='💰 Filled from '+money(pp.perBottle)+'/bottle (incl. GST) × '+BOTTLES_PER_BOX+' × '+o.boxes+' box'+(o.boxes>1?'es':'')+'. You can change it.';}
   else if(pp&&is250o){priceNote='💰 This is a 250 ml order — the saved price is for 200 ml bottles, so enter the total yourself.';}
   if(!(pp&&!is250o)&&o.invoiceSent&&o.invTotal){prefillTotal=o.invTotal;}
   var opts=['5','9','18'].map(function(p){return '<option value="'+p+'" '+(preset===p?'selected':'')+'>'+p+'%</option>';}).join("")+'<option value="custom" '+(preset==="custom"?'selected':'')+'>Custom</option>';
