@@ -266,6 +266,29 @@ function purgeTrash(g){
     var ops=[];qs.docs.forEach(function(d){ops.push(function(b){b.delete(d.ref);});});return commitChunks(ops);
   }).then(function(){openTrash();}).catch(function(){alert("Could not delete. Check internet.");});
 }
+var PDFJS="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
+function loadPdfJs(){if(window.pdfjsLib)return Promise.resolve(window.pdfjsLib);
+  if(window._pdfjsP)return window._pdfjsP;
+  window._pdfjsP=new Promise(function(res,rej){var sc=document.createElement("script");sc.src=PDFJS+"pdf.min.js";
+    sc.onload=function(){try{pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS+"pdf.worker.min.js";res(pdfjsLib);}catch(e){rej(e);}};
+    sc.onerror=function(){window._pdfjsP=null;rej(new Error("pdf.js"));};document.head.appendChild(sc);});
+  return window._pdfjsP;}
+function pdfThumb(dataURL){return loadPdfJs().then(function(lib){var b=atob(String(dataURL).split(",")[1]||"");var a=new Uint8Array(b.length);for(var i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return lib.getDocument({data:a}).promise;})
+  .then(function(doc){return doc.getPage(1);}).then(function(pg){var v=pg.getViewport({scale:1});var vp=pg.getViewport({scale:360/v.width});
+    var c=document.createElement("canvas");c.width=Math.round(vp.width);c.height=Math.round(vp.height);var x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);
+    return pg.render({canvasContext:x,viewport:vp}).promise.then(function(){return c.toDataURL("image/jpeg",0.82);});});}
+var thumbBusy={};
+function stickerThumb(k){if(!hasSticker(k))return "";var sd=stickerDefaults[k];
+  if(!sd.thumb&&!thumbBusy[k]){setTimeout(function(){ensureThumb(k);},0);}
+  return '<div onclick="viewSticker(\''+k+'\')" style="margin-top:8px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff;cursor:pointer;width:150px;box-shadow:0 2px 8px rgba(15,23,42,.08)">'+
+    '<div data-sth="'+k+'" style="background:#F8FAFC;height:150px;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--mute);text-align:center">'+(sd.thumb?thumbImg(sd.thumb):'<span>Loading preview…</span>')+'</div>'+
+    '<div style="font-size:11px;color:var(--mute);padding:6px 8px;border-top:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">📎 '+esc(sd.filename||"sticker.pdf")+' · tap to open</div></div>';}
+function thumbImg(t){return '<img src="'+t+'" alt="Sticker preview" style="max-width:100%;max-height:150px;object-fit:contain;display:block;margin:auto">';}
+function ensureThumb(k){var sd=stickerDefaults[k];if(!sd||!sd.pdf||sd.thumb||thumbBusy[k])return;thumbBusy[k]=1;
+  pdfThumb(sd.pdf).then(function(t){sd.thumb=t;delete thumbBusy[k];
+    document.querySelectorAll('[data-sth="'+k+'"]').forEach(function(el){el.innerHTML=thumbImg(t);});
+    db.collection("stickerDefaults").doc(k).update({thumb:t}).catch(function(){});})
+  .catch(function(){delete thumbBusy[k];document.querySelectorAll('[data-sth="'+k+'"]').forEach(function(el){el.innerHTML='<span>Preview not available — tap to open</span>';});});}
 function hasSticker(key){return !!(stickerDefaults[key]&&stickerDefaults[key].pdf);}
 function syncStickerFlag(key,on){var n=0,now=Date.now();Object.keys(supOrders).forEach(function(id){var so=supOrders[id];if(so&&coKey(so.company)===key){n++;db.collection("supplierOrders").doc(id).update(on?{sticker:true,stickerAt:now}:{sticker:false}).catch(function(){});}});return n;}
 function pickSticker(key,company,reopen){stickerTarget={key:key,company:company,reopen:reopen||""};var si=$("stickerInput");si.value="";si.click();}
@@ -273,7 +296,9 @@ function onStickerPicked(){var si=$("stickerInput");var f=si.files&&si.files[0];
   if(f.type&&f.type.indexOf("pdf")<0&&!/\.pdf$/i.test(f.name||"")){alert("Please choose a PDF file.");return;}
   var fr=new FileReader();
   fr.onload=function(){var d=fr.result;if(!d||d.length>1000000){alert("That PDF is too large. Please use a smaller PDF (under about 700 KB).");return;}
-    db.collection("stickerDefaults").doc(t.key).set({company:t.company,pdf:d,filename:f.name||"sticker.pdf",updatedAt:Date.now()}).then(function(){var n=syncStickerFlag(t.key,true);alert("✓ Sticker saved for "+t.company+".\nIt will be sent to the supplier with every order."+(n?"\nAlso updated on "+n+" order(s) already sent to the supplier.":""));if(t.reopen)sendSupplier(t.reopen);}).catch(function(){alert("Could not save. Try a smaller PDF or check your internet.");});};
+    pdfThumb(d).catch(function(){return "";}).then(function(th){
+    var rec={company:t.company,pdf:d,filename:f.name||"sticker.pdf",updatedAt:Date.now()};if(th)rec.thumb=th;stickerDefaults[t.key]=rec;
+    return db.collection("stickerDefaults").doc(t.key).set(rec);}).then(function(){var n=syncStickerFlag(t.key,true);alert("✓ Sticker saved for "+t.company+".\nIt will be sent to the supplier with every order."+(n?"\nAlso updated on "+n+" order(s) already sent to the supplier.":""));if(t.reopen)sendSupplier(t.reopen);else if(t.sendNew)sendSupplier(t.sendNew);else if(window._lastCust!=null&&$("scrim").classList.contains("open"))custDetail(window._lastCust);}).catch(function(){alert("Could not save. Try a smaller PDF or check your internet.");});};
   fr.onerror=function(){alert("Could not read the file.");};
   fr.readAsDataURL(f);}
 function removeSticker(key){if(!confirm("Remove the saved sticker for this customer?"))return;db.collection("stickerDefaults").doc(key).delete().then(function(){syncStickerFlag(key,false);openCustomers();}).catch(function(){alert("Could not remove.");});}
@@ -306,7 +331,7 @@ function sendSupplier(id){var o=null;for(var i=0;i<orders.length;i++){if(orders[
       '<div id="addrMsg" style="display:none;font-size:12px;font-weight:700;margin-top:4px"></div>'+
       '<div class="acts"><button class="sm b-green" onclick="saveSupAddr(\''+id+'\')">💾 Save location</button><button class="sm b-teal" onclick="openSupMapEdit()">📍 Open in Maps</button></div>'+
       '<div style="font-size:13px;color:'+(so.supStatus==="accepted"?"var(--green)":"var(--mute)")+';margin-top:8px">'+(so.supStatus==="accepted"?"✅ Supplier has accepted this order.":"⏳ Sent. Waiting for the supplier to accept.")+'</div>'+
-      (hasSticker(k)?'<div class="acts"><button class="sm b-violet" onclick="viewSticker(\''+k+'\')">📎 View sticker</button><button class="sm b-out" onclick="pickSticker(\''+k+'\',\''+cq+'\',\''+id+'\')">Replace</button></div>':'<div class="acts"><button class="sm b-out" onclick="pickSticker(\''+k+'\',\''+cq+'\',\''+id+'\')">📎 Upload sticker</button></div>')+
+      stickerThumb(k)+(hasSticker(k)?'<div class="acts"><button class="sm b-violet" onclick="viewSticker(\''+k+'\')">📎 View sticker</button><button class="sm b-out" onclick="pickSticker(\''+k+'\',\''+cq+'\',\''+id+'\')">Replace</button></div>':'<div class="acts"><button class="sm b-out" onclick="pickSticker(\''+k+'\',\''+cq+'\',\''+id+'\')">📎 Upload sticker</button></div>')+
       '<button class="cancel" onclick="closeSheet()">Close</button>';$("scrim").classList.add("open");return;}
   var pre=defAddr(k);var fromCust=pre.indexOf("maps?q=")>-1;
   $("sheet").innerHTML='<h3>Send to supplier</h3>'+supRows(o,PROD200)+
@@ -320,7 +345,7 @@ function sendSupplier(id){var o=null;for(var i=0;i<orders.length;i++){if(orders[
     '<div class="acts"><button class="sm b-teal" onclick="openSupMap()">📍 Open in Maps (verify)</button></div>'+
     '<label style="margin-top:10px">Sticker PDF (sent to supplier with every order)</label>'+
     '<div style="font-size:12px;color:'+(hasSticker(k)?'#0D9488':'var(--mute)')+';margin-top:2px">'+(hasSticker(k)?'📎 Saved: '+esc((stickerDefaults[k]&&stickerDefaults[k].filename)||"sticker.pdf")+' — will be sent with this order.':'Optional. Upload once; it is saved as default and sent with every order for this customer.')+'</div>'+
-    '<div class="acts"><button class="sm b-out" onclick="pickSticker(\''+k+'\',\''+esc(o.company).replace(/\x27/g,"")+'\')">📎 '+(hasSticker(k)?'Replace':'Upload')+' sticker from device</button>'+(hasSticker(k)?'<button class="sm b-violet" onclick="viewSticker(\''+k+'\')">👁 View</button>':'')+'</div>'+
+    stickerThumb(k)+'<div class="acts"><button class="sm b-out" onclick="pickSticker(\''+k+'\',\''+esc(o.company).replace(/\x27/g,"")+'\');stickerTarget.sendNew=\''+id+'\'">📎 '+(hasSticker(k)?'Replace':'Upload')+' sticker from device</button>'+(hasSticker(k)?'<button class="sm b-violet" onclick="viewSticker(\''+k+'\')">👁 View</button>':'')+'</div>'+
     '<div style="font-size:13px;color:var(--red);margin:8px 0 4px">🔒 The customer phone number will NOT be shared with the supplier.</div>'+
     '<button class="save" style="background:#0D9488" onclick="confirmSupplier(\''+id+'\')">Confirm &amp; send to supplier</button>'+
     '<button class="cancel" onclick="closeSheet()">Cancel</button>';
@@ -563,7 +588,7 @@ function sendAnnounce(){
 function dialIdx(i){var c=custList[i];if(c)dial(defaultNum(c.key,c.last));}
 function dialDef(){dial($("defNum").value);}
 function saveDefault(i){var c=custList[i];if(!c)return;var num=$("defNum").value.trim();if(!num){alert("Enter a number.");return;}db.collection("callDefaults").doc(c.key).set({company:c.company,number:num,updatedAt:Date.now()}).then(function(){var s=$("defSaved");if(s)s.style.display="block";}).catch(function(){alert("Could not save.");});}
-function custDetail(i){
+function custDetail(i){window._lastCust=i;
   var c=custList[i];if(!c)return;
   var cos=orders.filter(function(o){return coKey(o.company)===c.key;});
   var cur=defaultNum(c.key,c.last);
@@ -579,7 +604,7 @@ function custDetail(i){
     '<div class="acts"><button class="sm b-out" onclick="saveReminder('+i+')">Save reminder</button></div>'+
     '<label style="margin-top:12px">Sticker PDF (sent to supplier with every order)</label>'+
     '<div style="font-size:12px;color:var(--mute);margin-top:2px">'+(hasSticker(c.key)?'📎 Saved: '+esc((stickerDefaults[c.key]&&stickerDefaults[c.key].filename)||"sticker.pdf"):'Optional — upload once, reused for every order.')+'</div>'+
-    '<div class="acts">'+
+    stickerThumb(c.key)+'<div class="acts">'+
       '<button class="sm b-out" onclick="pickSticker(\''+c.key+'\',\''+esc(c.company).replace(/\x27/g,"")+'\')">📎 '+(hasSticker(c.key)?'Replace':'Upload')+' sticker</button>'+
       (hasSticker(c.key)?'<button class="sm b-violet" onclick="viewSticker(\''+c.key+'\')">👁 View</button><button class="sm" style="flex:0 0 auto;min-width:0;background:#DC2626;color:#fff;padding:9px 12px" onclick="removeSticker(\''+c.key+'\')">🗑</button>':'')+
     '</div>'+
