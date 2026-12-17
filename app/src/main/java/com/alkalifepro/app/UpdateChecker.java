@@ -165,57 +165,16 @@ public class UpdateChecker {
         });
     }
 
+    // The app no longer installs APKs itself (keeps Play Protect happy):
+    // the browser downloads the update and the user taps Open -> Install.
     static void downloadAndInstall(final Activity act, final String url) {
-        android.widget.Toast.makeText(act, "Downloading update…", android.widget.Toast.LENGTH_SHORT).show();
-        new Thread(new Runnable() {
-            public void run() {
-                try {
-                    File dir = new File(act.getExternalFilesDir(null), "updates");
-                    if (!dir.exists()) dir.mkdirs();
-                    final File apk = new File(dir, "update.apk");
-
-                    HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-                    c.setInstanceFollowRedirects(true);
-                    c.setConnectTimeout(20000);
-                    c.setReadTimeout(60000);
-                    InputStream in = c.getInputStream();
-                    FileOutputStream out = new FileOutputStream(apk);
-                    byte[] buf = new byte[8192];
-                    int n;
-                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-                    out.flush();
-                    out.close();
-                    in.close();
-                    c.disconnect();
-
-                    new Handler(Looper.getMainLooper()).post(new Runnable() {
-                        public void run() { install(act, apk); }
-                    });
-                } catch (Throwable t) {
-                    new Handler(Looper.getMainLooper()).post(new Runnable() {
-                        public void run() {
-                            android.widget.Toast.makeText(act, "Update download failed. Try again later.", android.widget.Toast.LENGTH_LONG).show();
-                        }
-                    });
-                }
-            }
-        }).start();
-    }
-
-    static void install(Activity act, File apk) {
         try {
-            Uri uri;
-            if (Build.VERSION.SDK_INT >= 24) {
-                uri = FileProvider.getUriForFile(act, act.getPackageName() + ".fileprovider", apk);
-            } else {
-                uri = Uri.fromFile(apk);
-            }
-            Intent i = new Intent(Intent.ACTION_VIEW);
-            i.setDataAndType(uri, "application/vnd.android.package-archive");
-            i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             act.startActivity(i);
+            android.widget.Toast.makeText(act, "Downloading the update… When it finishes, tap Open, then Install.", android.widget.Toast.LENGTH_LONG).show();
         } catch (Throwable t) {
-            android.widget.Toast.makeText(act, "Could not open installer.", android.widget.Toast.LENGTH_LONG).show();
+            android.widget.Toast.makeText(act, "Could not open the download. Please try again.", android.widget.Toast.LENGTH_LONG).show();
         }
     }
 }
