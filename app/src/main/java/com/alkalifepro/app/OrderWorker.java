@@ -138,7 +138,7 @@ public class OrderWorker extends Worker {
                 }
                 if (kind == 5 || kind == 6 || kind == 7 || kind == 11) {
                     String ph = str(f, "phone");
-                    if (myId == null || myId.length() == 0 || !myId.equals(ph)) continue;
+                    if (myId == null || myId.length() == 0 || ph.length() == 0 || !("," + myId + ",").contains("," + ph + ",")) continue; // myId may hold several linked numbers
                 }
                 notify(title, bodyFor(kind, f), (int) (System.currentTimeMillis() % 100000) + i);
             }

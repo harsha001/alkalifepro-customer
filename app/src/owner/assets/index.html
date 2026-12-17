@@ -410,6 +410,33 @@ var BOTTLES_PER_BOX=48;
 function priceOf(key){var p=prices[key];return (p&&+p.perBottle>0)?p:null;}
 function money(n){n=Math.round((+n||0)*100)/100;return "₹"+n.toLocaleString("en-IN",{minimumFractionDigits:n%1?2:0,maximumFractionDigits:2});}
 function orderPriceTotal(o){var p=priceOf(coKey(o.company));if(!p)return 0;return Math.round(p.perBottle*BOTTLES_PER_BOX*(+o.boxes||0));} // prices always include 5% GST
+var phoneLinks={};
+db.collection("phoneLinks").onSnapshot(function(s){phoneLinks={};s.docs.forEach(function(d){phoneLinks[d.id]=d.data();});if(window._lastCust!=null&&$("lnkBox"))$("lnkBox").outerHTML=linkEditor(custList[window._lastCust]);},function(){});
+function linkedGroup(c){var g=[];(c.phones||[]).concat(c.last?[c.last]:[]).forEach(function(p){p=String(p||"").replace(/[^0-9]/g,"");if(p.length!==10)return;var l=phoneLinks[p];var add=(l&&l.phones)?l.phones:[p];add.forEach(function(x){if(g.indexOf(x)<0)g.push(x);});});return g;}
+function linkEditor(c){if(!c)return "";var g=linkedGroup(c);var linked=g.filter(function(p){return phoneLinks[p];});
+  var rows=g.map(function(p){var isL=!!phoneLinks[p];return '<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)"><span style="font-weight:700">📱 '+esc(p)+'</span>'+(isL&&linked.length>1?'<button class="sm b-out" style="flex:0 0 auto;min-width:0;padding:6px 10px" onclick="unlinkNumber(\''+p+'\')">Remove</button>':'<span style="font-size:11px;color:var(--mute)">'+(isL?'linked':'used in orders')+'</span>')+'</div>';}).join("");
+  return '<div id="lnkBox" style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:12px;padding:12px;margin:10px 0">'+
+    '<div style="font-weight:800;color:#1E3A8A">📱 Linked mobile numbers (same account)</div>'+
+    '<div style="font-size:12px;color:var(--mute);margin:2px 0 6px">'+(linked.length>1?'All these numbers see the same orders and invoices in the customer app.':'Add the customer\'s new or second number. Both numbers will then see all their orders and invoices.')+'</div>'+
+    (rows||'<div style="font-size:12px;color:var(--mute)">No number yet.</div>')+
+    '<div style="display:flex;gap:8px;margin-top:8px"><input id="lnkNew" type="tel" maxlength="10" inputmode="numeric" placeholder="New 10-digit number" style="flex:1;margin:0"><button class="sm b-blue" style="flex:0 0 auto;min-width:0;padding:9px 14px" onclick="linkNumber()">➕ Link</button></div>'+
+    '<div id="lnkMsg" style="display:none;font-size:12px;font-weight:700;margin-top:6px"></div></div>';}
+function writeGroup(group,company,removed){var b=db.batch(),now=Date.now();
+  group.forEach(function(p){b.set(db.collection("phoneLinks").doc(p),{phones:group,company:company||"",updatedAt:now});});
+  (removed||[]).forEach(function(p){b.delete(db.collection("phoneLinks").doc(p));});return b.commit();}
+function linkNumber(){var c=custList[window._lastCust];if(!c)return;var m=$("lnkMsg");m.style.display="block";
+  var n=$("lnkNew").value.replace(/[^0-9]/g,"");
+  if(!/^[0-9]{10}$/.test(n)){m.style.color="var(--red)";m.textContent="Enter a 10-digit mobile number.";return;}
+  var g=linkedGroup(c);if(g.indexOf(n)>=0){m.style.color="var(--red)";m.textContent="This number is already in this account.";return;}
+  var other=phoneLinks[n];if(other&&other.phones&&other.phones.length>1&&!confirm(n+" is already linked to \""+(other.company||"another account")+"\". Move it to "+c.company+"?"))return;
+  if(g.length>=9){m.style.color="var(--red)";m.textContent="Up to 10 numbers can be linked.";return;}
+  g.push(n);m.style.color="var(--mute)";m.textContent="Linking…";
+  writeGroup(g,c.company).then(function(){m.style.color="var(--green)";m.textContent="✓ Linked. "+n+" now sees all of "+c.company+"'s orders and invoices.";$("lnkNew").value="";})
+  .catch(function(){m.style.color="var(--red)";m.textContent="Could not save. Check internet.";});}
+function unlinkNumber(p){var c=custList[window._lastCust];if(!c)return;
+  if(!confirm("Remove "+p+" from this account?\n\nThat number will no longer see this customer's orders (unless the orders were placed from it)."))return;
+  var g=linkedGroup(c).filter(function(x){return x!==p;});
+  writeGroup(g.length>1?g:[],c.company,g.length>1?[p]:[p].concat(g)).catch(function(){alert("Could not remove. Check internet.");});}
 var contactDefaults={};
 db.collection("contactDefaults").onSnapshot(function(s){contactDefaults={};s.docs.forEach(function(d){contactDefaults[d.id]=d.data();});},function(){});
 function pill(o){
@@ -708,7 +735,7 @@ function custDetail(i){window._lastCust=i;
   var curDays=(reminderDays[c.key]&&reminderDays[c.key].days)||7;
   setTimeout(function(){if($("pbVal"))pbCalc();},0);
   var head='<h3>'+esc(c.company)+'</h3>'+numsUsed+
-    priceEditor(c.key,c.company)+
+    priceEditor(c.key,c.company)+linkEditor(c)+
     '<label>Default call number (set once)</label><input id="defNum" type="tel" value="'+esc(cur)+'" placeholder="Number you will call">'+
     '<div id="defSaved" style="display:none;font-size:12px;color:var(--green);font-weight:700;margin-top:6px">✓ Saved as default</div>'+
     '<div class="acts"><button class="sm b-out" onclick="saveDefault('+i+')">Save default</button><button class="sm b-green" onclick="dialDef()">📞 Call</button></div>'+

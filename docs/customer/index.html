@@ -242,7 +242,8 @@ function openStoredPdf(dataURL,filename){
 function dialOwner(){dial("7330922689");}
 var qty=0, mine=[], firstMine=true, seenInv={}, lastOrderTime=0;
 try{lastOrderTime=+(localStorage.getItem("alk_lastorder")||0)||0;}catch(e){}
-function setMyId(p){try{if(window.AndroidApp&&AndroidApp.setMyId)AndroidApp.setMyId(p||"");}catch(e){}}
+var myGroup=[];
+function setMyId(p){var v=p||"";if(myGroup.length&&myGroup.indexOf(v)>=0)v=myGroup.join(",");try{if(window.AndroidApp&&AndroidApp.setMyId)AndroidApp.setMyId(v);}catch(e){}}
 try{var old=JSON.parse(localStorage.getItem("alk")||"{}");if(old.name)$("name").value=old.name;if(old.phone){$("phone").value=old.phone;setMyId(old.phone);}if(old.lastQty)applyDefaultQty(old.lastQty);if(old.name)watchReminderCfg();}catch(e){}
 try{seenInv=JSON.parse(localStorage.getItem("alk_seen")||"{}");}catch(e){}
 function qtyChange(){var v=$("qtySel").value;if(v==="custom"){$("qtyCustomWrap").style.display="block";qty=Math.max(0,+($("qtyCustom").value||0));}else{$("qtyCustomWrap").style.display="none";qty=+v;}}
@@ -358,11 +359,23 @@ function custPaid(id){
 }
 function invoiceAlert(){var b=$("banner");b.classList.add("show");try{if(navigator.vibrate)navigator.vibrate([200,100,200]);}catch(e){}setTimeout(function(){b.classList.remove("show");},5000);}
 var unsub=null, curWatch="";
+var linkUnsub=null,curGroup="";
 function watchMine(){
   var p=$("phone").value.trim();if(!p||p===curWatch)return;
+  curWatch=p;curGroup="";firstMine=true;$("conn").style.display="block";mine=[];renderMine();
+  if(linkUnsub){linkUnsub();linkUnsub=null;}
+  // The owner can link extra numbers to this account; load orders for all of them.
+  linkUnsub=db.collection("phoneLinks").doc(p).onSnapshot(function(d){
+    var ph=((d&&d.exists&&d.data().phones)||[]).map(function(x){return String(x).replace(/[^0-9]/g,"");}).filter(function(x){return x.length===10;});
+    if(ph.indexOf(p)<0)ph.unshift(p);
+    subscribeMine(ph.slice(0,10));
+  },function(){subscribeMine([p]);});
+}
+function subscribeMine(ph){
+  var key=ph.join(",");if(key===curGroup)return;curGroup=key;myGroup=ph;
+  try{if(window.AndroidApp&&AndroidApp.setMyId)AndroidApp.setMyId(key);}catch(e){}
   if(unsub){unsub();unsub=null;}
-  curWatch=p;firstMine=true;$("conn").style.display="block";mine=[];renderMine();
-  unsub=db.collection("orders").where("phone","==",p).onSnapshot(function(snap){
+  unsub=db.collection("orders").where("phone","in",ph).onSnapshot(function(snap){
     $("conn").style.display="none";
     var arr=snap.docs.map(function(d){var x=d.data();x.id=d.id;return x;});
     arr.sort(function(a,b){return (b.createdAt||0)-(a.createdAt||0);});
@@ -371,13 +384,13 @@ function watchMine(){
     try{localStorage.setItem("alk_seen",JSON.stringify(seenInv));}catch(e){}
     mine=arr;firstMine=false;renderMine();recomputeReminder();
   },function(){$("conn").style.display="none";});
-  watchAnnounce();
+  watchAnnounce(ph);
 }
 var annUnsub=null, annWatch="";
-function watchAnnounce(){
-  var p=$("phone").value.trim();if(!p||p===annWatch)return;annWatch=p;
+function watchAnnounce(ph){
+  ph=ph||[$("phone").value.trim()];var key=ph.join(",");if(!ph[0]||key===annWatch)return;annWatch=key;
   if(annUnsub){annUnsub();annUnsub=null;}
-  annUnsub=db.collection("announcements").where("phone","==",p).onSnapshot(function(snap){
+  annUnsub=db.collection("announcements").where("phone","in",ph).onSnapshot(function(snap){
     var arr=snap.docs.map(function(d){return d.data();});
     arr.sort(function(a,b){return (b.sentAt||0)-(a.sentAt||0);});
     var el=$("annNotice");if(!el)return;
