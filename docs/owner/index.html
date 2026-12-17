@@ -625,10 +625,20 @@ function waInvoice(){var o=findOrder(window._waId);if(!o)return;var ph=waNum(o);
   if(window.AndroidApp&&AndroidApp.sharePdf){AndroidApp.sharePdf(invoiceHtml(o),String(o.invNo||"Invoice"),cap);return;}
   window.location.href="https://wa.me/"+ph+"?text="+encodeURIComponent(cap+" "+payPageUrl(o.invTotal||0,o.invNo));}
 function setStatus(id,s){var u={status:s};if(s==="Accepted")u.acceptedAtOwner=Date.now();db.collection("orders").doc(id).update(u).catch(function(){alert("Update failed.");});}
-function deleteOrder(id){var o=null;for(var i=0;i<orders.length;i++){if(orders[i].id===id){o=orders[i];break;}}
-  if(!confirm("Move this order to Trash? You can restore it within 30 days (Customers → Trash).")){return;}
+function deleteOrder(id){var o=findOrder(id);if(!o)return;
+  var st=o.paid?"Paid":(o.invoiceSent?"Invoiced · unpaid":"Not invoiced");
+  function row(k,v){return '<div style="display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px"><span style="color:var(--mute)">'+k+'</span><b style="text-align:right">'+v+'</b></div>';}
+  $("sheet").innerHTML='<div style="text-align:center"><div style="width:56px;height:56px;line-height:56px;font-size:28px;margin:0 auto 8px;border-radius:50%;background:#FEE2E2">🗑</div>'+
+    '<h3 style="margin:0">Delete this order?</h3><div style="font-size:22px;font-weight:800;color:#B91C1C;margin-top:6px">'+esc(o.company||"(no name)")+'</div></div>'+
+    '<div style="margin-top:10px">'+row("Boxes",esc(o.boxes)+' box'+(o.boxes>1?'es':''))+row("Phone",esc(o.phone||"—"))+row("Ordered",fmt(o.createdAt))+row("Status",esc(o.status||"New"))+row("Payment",st)+
+      (o.invNo?row("Invoice",esc(o.invNo)+(o.invTotal?' · '+rupee(o.invTotal):'')):'')+(supOrders[id]?row("Supplier","Sent — will be removed too"):'')+'</div>'+
+    '<div style="font-size:12px;color:var(--mute);margin-top:8px;text-align:center">It goes to Trash — you can restore it within 30 days (Customers → 🗑 Trash).</div>'+
+    '<button class="save" style="background:#DC2626" id="delBtn" onclick="confirmDeleteOrder(\''+id+'\')">🗑 Move '+esc(o.company||"order").replace(/'/g,"")+' to Trash</button>'+
+    '<button class="cancel" onclick="closeSheet()">Cancel — keep it</button>';
+  $("scrim").classList.add("open");}
+function confirmDeleteOrder(id){var o=findOrder(id);var b=$("delBtn");if(b){b.disabled=true;b.textContent="Moving to Trash…";}
   var label=(o?(o.company||"Order")+" · "+o.boxes+" box"+(o.boxes>1?"es":"")+" · "+fmt(o.createdAt):"Order");
-  moveToTrash([{col:"orders",id:id},{col:"supplierOrders",id:id}],label,"order").catch(function(){alert("Could not delete. Check internet.");});}
+  moveToTrash([{col:"orders",id:id},{col:"supplierOrders",id:id}],label,"order").then(function(){closeSheet();}).catch(function(){if(b){b.disabled=false;b.textContent="Try again";}alert("Could not delete. Check internet.");});}
 function setPaid(id,v){var u={paid:v};if(v)u.paidAt=Date.now();db.collection("orders").doc(id).update(u).catch(function(){alert("Update failed.");});}
 function unmarkPaid(id){if(confirm("Mark this order as UNPAID again?")){setPaid(id,false);}}
 function cleanupProofs(){
