@@ -667,15 +667,22 @@ function buildCustomers(){
   var arr=[];for(var k in map)arr.push(map[k]);
   arr.sort(function(a,b){return (a.company||"").localeCompare(b.company||"");});return arr;
 }
+function filterCust(v){window._custQ=v;var q=String(v||"").toLowerCase().trim(),qd=q.replace(/[^0-9]/g,""),n=0;
+  document.querySelectorAll("#sheet .crow[data-s]").forEach(function(r){var h=r.getAttribute("data-s");var ok=!q||h.indexOf(q)>=0||(qd.length>=3&&h.replace(/[^0-9 ]/g,"").indexOf(qd)>=0);r.style.display=ok?"":"none";if(ok)n++;});
+  var e=$("custNone");if(e)e.style.display=n?"none":"block";}
 function openCustomers(){
   custList=buildCustomers();
   var rows=custList.map(function(c,i){
     var num=defaultNum(c.key,c.last);
-    return '<div class="crow"><button class="cn" onclick="custDetail('+i+')"><div class="nm" style="font-size:15px">'+esc(c.company)+'</div><div style="font-size:12px;color:var(--mute)">'+(c.contact?esc(c.contact)+' · ':'')+esc(num)+' · '+(c.count?c.count+' order'+(c.count!=1?'s':''):'new — no orders yet')+'</div>'+(priceOf(c.key)?'<div style="font-size:12px;color:#0D9488;font-weight:800">💰 '+money(priceOf(c.key).perBottle)+'/bottle incl. GST</div>':'<div style="font-size:12px;color:#C2410C;font-weight:700">💰 No price set</div>')+'</button>'+
+    var hay=[c.company,c.contact||"",num].concat(c.phones||[]).concat(linkedGroup(c)).join(" ").toLowerCase();
+    return '<div class="crow" data-s="'+esc(hay)+'"><button class="cn" onclick="custDetail('+i+')"><div class="nm" style="font-size:15px">'+esc(c.company)+'</div><div style="font-size:12px;color:var(--mute)">'+(c.contact?esc(c.contact)+' · ':'')+esc(num)+' · '+(c.count?c.count+' order'+(c.count!=1?'s':''):'new — no orders yet')+'</div>'+(priceOf(c.key)?'<div style="font-size:12px;color:#0D9488;font-weight:800">💰 '+money(priceOf(c.key).perBottle)+'/bottle incl. GST</div>':'<div style="font-size:12px;color:#C2410C;font-weight:700">💰 No price set</div>')+'</button>'+
       '<button class="sm b-green" style="flex:0 0 auto;min-width:0;padding:9px 12px" onclick="dialIdx('+i+')">📞 Call</button></div>';
   }).join("");
-  $("sheet").innerHTML='<h3>Customers</h3>'+(custList.length?rows:'<div class="empty">No customers yet.</div>')+'<button class="sm b-out" style="width:100%;margin-top:12px" onclick="openTrash()">🗑 Trash (restore deleted items)</button><button class="cancel" onclick="closeSheet()">Close</button>';
-  $("scrim").classList.add("open");
+  var q=window._custQ||"";
+  $("sheet").innerHTML='<h3>Customers <span style="font-size:13px;color:var(--mute);font-weight:600">('+custList.length+')</span></h3>'+
+    (custList.length?'<div style="position:sticky;top:-1px;background:#fff;z-index:2;padding:4px 0 8px"><input id="custQ" type="search" autocomplete="off" placeholder="🔍 Search name, contact or mobile" value="'+esc(q)+'" oninput="filterCust(this.value)" style="margin:0"></div>':'')+
+    (custList.length?rows+'<div id="custNone" class="empty" style="display:none">No customer matches your search.</div>':'<div class="empty">No customers yet.</div>')+'<button class="sm b-out" style="width:100%;margin-top:12px" onclick="openTrash()">🗑 Trash (restore deleted items)</button><button class="cancel" onclick="closeSheet()">Close</button>';
+  $("scrim").classList.add("open");if(window._custQ)filterCust(window._custQ);
 }
 function annToggleAll(){var cbs=document.querySelectorAll(".annChk");var on=$("annAll").checked;for(var i=0;i<cbs.length;i++)cbs[i].checked=on;}
 function openAnnounce(){
