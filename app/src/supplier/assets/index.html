@@ -84,6 +84,7 @@ input:focus,select:focus{outline:2px solid var(--blue);border-color:var(--blue)}
   <div class="stat"><div class="n" id="sAcc" style="color:var(--green)">0</div><div class="l">Accepted</div></div>
 </div>
 <div class="sec">
+  <button class="save" style="margin:4px 0 14px;background:#047857" onclick="openBulkDate()">📅 Set delivery date (select customers)</button>
   <div class="h" style="margin-top:4px">Orders from ALKALIFE PRO</div>
   <div id="supTabs"></div>
   <div class="conn" id="conn">Connecting...</div>
@@ -309,6 +310,42 @@ function delDatePicker(o){var t=new Date();t.setHours(0,0,0,0);var opts='<option
     '<select onchange="setDelDate(\''+o.id+'\',this.value)" style="width:100%;margin:6px 0 0;padding:11px;border:1px solid var(--line);border-radius:10px;font-size:15px;font-weight:700;background:#fff">'+opts+'</select></div>';}
 function setDelDate(id,v){if(!v)return;var p=v.split("-");var ts=new Date(+p[0],+p[1]-1,+p[2]).getTime();
   db.collection("supplierOrders").doc(id).update({supDeliveryDate:v,supDeliveryTs:ts,supDeliveryAt:Date.now()}).catch(function(){alert("Could not save the date. Check internet.");});}
+function closeSheet(){$("scrim").classList.remove("open");}
+(function(){if(!document.getElementById("scrim")){var d=document.createElement("div");d.className="scrim";d.id="scrim";d.innerHTML='<div class="sheet" id="sheet"></div>';d.addEventListener("click",function(e){if(e.target===d)closeSheet();});document.body.appendChild(d);}})();
+function bulkOptions(){var t=new Date();t.setHours(0,0,0,0);var o='<option value="">Select delivery date…</option>';
+  for(var i=0;i<10;i++){var d=new Date(t.getFullYear(),t.getMonth(),t.getDate()+i);o+='<option value="'+ymd(d)+'">'+(i===0?'Today · ':i===1?'Tomorrow · ':'')+dayLbl(d)+'</option>';}return o;}
+function openBulkDate(){
+  var list=sorders.filter(function(o){return o.supStatus==="accepted"&&!supDone(o);});
+  var waiting=sorders.filter(function(o){return o.supStatus!=="accepted"&&!supDone(o);}).length;
+  var rows=list.map(function(o){var big=is250(o.product);var cur=o.supDeliveryTs?new Date(o.supDeliveryTs).toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short"}):"";
+    return '<label style="display:flex;align-items:center;gap:12px;padding:11px 4px;border-bottom:1px solid var(--line);margin:0">'+
+      '<input type="checkbox" class="bdChk" value="'+o.id+'" onchange="bulkCount()" style="width:22px;height:22px;flex:0 0 auto">'+
+      '<span style="flex:1"><b style="font-size:15px">'+esc(o.company)+'</b>'+(big?' <span class="pill" style="background:#F97316;color:#fff">250 ML</span>':'')+
+      '<br><span style="font-size:12px;color:var(--mute)">'+esc(o.boxes)+' box'+(o.boxes>1?'es':'')+(o.address?' · 📍 location':'')+'</span>'+
+      (cur?'<br><span style="font-size:12px;color:#047857;font-weight:700">Now: '+cur+'</span>':'<br><span style="font-size:12px;color:#C2410C;font-weight:700">No date yet</span>')+'</span></label>';}).join("");
+  $("sheet").innerHTML='<h3>📅 Set delivery date</h3><div style="font-size:12px;color:var(--mute)">Tick the customers you will deliver to on the same day, choose the date, and save.</div>'+
+    (list.length?
+      '<label style="display:flex;align-items:center;gap:12px;padding:10px 4px;border-bottom:2px solid var(--line);margin:8px 0 0;font-weight:800"><input type="checkbox" id="bdAll" onchange="bulkAll(this.checked)" style="width:22px;height:22px"> Select all ('+list.length+')</label>'+rows+
+      '<label style="margin-top:12px">Delivery date</label><select id="bdDate" onchange="bulkCount()" style="width:100%;padding:12px;border:2px solid var(--line);border-radius:10px;font-size:16px;font-weight:700;background:#fff">'+bulkOptions()+'</select>'+
+      '<div id="bdErr" style="display:none;color:var(--red);font-size:13px;font-weight:700;margin-top:8px"></div>'+
+      '<button class="save" id="bdBtn" style="background:#047857" onclick="saveBulkDate()">Set date</button>'
+      :'<div class="empty">No accepted orders waiting for delivery.</div>')+
+    (waiting?'<div style="font-size:12px;color:#C2410C;margin-top:8px">'+waiting+' new order'+(waiting>1?'s are':' is')+' not accepted yet — accept them first to set a date.</div>':'')+
+    '<button class="cancel" onclick="closeSheet()">Close</button>';
+  $("scrim").classList.add("open");bulkCount();}
+function bulkAll(on){document.querySelectorAll(".bdChk").forEach(function(c){c.checked=on;});bulkCount();}
+function bulkCount(){var n=document.querySelectorAll(".bdChk:checked").length,b=$("bdBtn");if(!b)return;
+  var all=$("bdAll");if(all)all.checked=n>0&&n===document.querySelectorAll(".bdChk").length;
+  var d=$("bdDate")&&$("bdDate").value;b.textContent=n?("Set "+(d?$("bdDate").options[$("bdDate").selectedIndex].text.replace(/^(Today|Tomorrow) · /,""):"date")+" for "+n+" order"+(n>1?"s":"")):"Set date";}
+function saveBulkDate(){var ids=[].slice.call(document.querySelectorAll(".bdChk:checked")).map(function(c){return c.value;});var v=$("bdDate").value,e=$("bdErr");
+  function err(t){e.textContent=t;e.style.display="block";}
+  if(!ids.length)return err("Tick at least one customer.");if(!v)return err("Choose the delivery date.");
+  var p=v.split("-"),ts=new Date(+p[0],+p[1]-1,+p[2]).getTime(),now=Date.now(),b=db.batch();
+  ids.forEach(function(id){b.update(db.collection("supplierOrders").doc(id),{supDeliveryDate:v,supDeliveryTs:ts,supDeliveryAt:now});});
+  $("bdBtn").disabled=true;$("bdBtn").textContent="Saving…";
+  b.commit().then(function(){
+    $("sheet").innerHTML='<div style="text-align:center;padding:10px 0"><div style="width:64px;height:64px;line-height:64px;font-size:34px;margin:0 auto 10px;border-radius:50%;background:#16A34A;color:#fff;font-weight:800">&#10003;</div><h3 style="margin:0">Delivery date set</h3><div style="color:var(--mute);font-size:14px;margin-top:6px">'+dayLbl(new Date(ts))+' for '+ids.length+' order'+(ids.length>1?'s':'')+'. ALKALIFE PRO can see it.</div></div><button class="cancel" onclick="closeSheet()">Done</button>';
+  }).catch(function(){$("bdBtn").disabled=false;bulkCount();err("Could not save. Check internet.");});}
 function supMarkDelivered(id){var o=null;for(var i=0;i<sorders.length;i++){if(sorders[i].id===id){o=sorders[i];break;}}if(!o)return;
   if(!confirm("Mark the order for "+o.company+" ("+o.boxes+" box"+(o.boxes>1?"es":"")+") as delivered?\n\nIt moves to your Completed list."))return;
   db.collection("supplierOrders").doc(id).update({supDelivered:true,supDeliveredAt:Date.now()}).catch(function(){alert("Could not update. Check internet.");});}
