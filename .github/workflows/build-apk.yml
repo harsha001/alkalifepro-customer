@@ -64,6 +64,11 @@ jobs:
               same = old.get("fp") == f and int(old.get("version", 0)) > 0
               out[fl] = {"version": int(old["version"]) if same else run, "fp": f}
               print(fl, "unchanged" if same else "CHANGED", "-> needs build", out[fl]["version"])
+          # Optional pin: pin-versions.json forces the version each app needs (used to roll back).
+          if os.path.exists("pin-versions.json"):
+              pin = json.load(open("pin-versions.json"))
+              for fl, v in pin.items():
+                  if fl in out: out[fl]["version"] = int(v); print(fl, "PINNED to", v)
           json.dump(out, open("out/versions.json", "w"), indent=2)
           PY
       - name: Upload APKs artifact
