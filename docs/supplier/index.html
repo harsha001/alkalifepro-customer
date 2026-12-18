@@ -167,12 +167,60 @@ function invoiceHtml(o){
     '<div class="foot">Experience Pure Wellness with Every Sip</div></body></html>';
 }
 function savePdf(o){var h=invoiceHtml(o);if(window.AndroidApp&&AndroidApp.savePdf){AndroidApp.savePdf(h,esc(o.invNo));}else{var w=window.open("","_blank");if(w){w.document.write(h);w.document.close();}else{alert("Open in the app to save.");}}}
+var PDFLIBS=["https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js","https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"];
+function loadScript(u){window._ls=window._ls||{};if(window._ls[u])return window._ls[u];
+  window._ls[u]=new Promise(function(res,rej){var sc=document.createElement("script");sc.src=u;sc.onload=res;sc.onerror=function(){delete window._ls[u];rej(new Error("load"));};document.head.appendChild(sc);});return window._ls[u];}
+function pdfBusy(on,t){var b=document.getElementById("pdfBusy");if(!b){b=document.createElement("div");b.id="pdfBusy";b.style.cssText="position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#0F172A;color:#fff;padding:11px 18px;border-radius:999px;font-size:14px;font-weight:700;z-index:3000;display:none;box-shadow:0 6px 20px rgba(0,0,0,.3)";document.body.appendChild(b);}
+  b.textContent=t||"Preparing invoice PDF…";b.style.display=on?"block":"none";}
+function buildInvoicePdf(o){
+  return Promise.all(PDFLIBS.map(loadScript)).then(function(){return new Promise(function(res,rej){
+    var W=794,f=document.createElement("iframe");f.setAttribute("aria-hidden","true");
+    f.style.cssText="position:fixed;left:-10000px;top:0;width:"+W+"px;height:1123px;border:0;background:#fff";document.body.appendChild(f);
+    var d=f.contentDocument;d.open();d.write(invoiceHtml(o));d.close();
+    function go(){try{
+      var H=Math.max(d.body.scrollHeight,d.documentElement.scrollHeight,200);f.style.height=H+"px";
+      var links=[].slice.call(d.querySelectorAll("a[href]")).map(function(a){var r=a.getBoundingClientRect();return {x:r.left,y:r.top,w:r.width,h:r.height,url:a.getAttribute("href")};})
+        .filter(function(l){return l.w>0&&l.h>0&&/^(upi|https?):/i.test(l.url||"");});
+      window.html2canvas(d.documentElement,{scale:2,backgroundColor:"#ffffff",width:W,height:H,windowWidth:W,windowHeight:H,logging:false}).then(function(cv){
+        var pdf=new window.jspdf.jsPDF({unit:"pt",format:"a4",compress:true});
+        var pw=pdf.internal.pageSize.getWidth(),ph=pdf.internal.pageSize.getHeight(),k=pw/W,pageCss=ph/k,sc=cv.width/W;
+        var pages=Math.max(1,Math.ceil((H-4)/pageCss));
+        for(var i=0;i<pages;i++){if(i)pdf.addPage();
+          var sy=Math.round(i*pageCss*sc),sh=Math.min(cv.height-sy,Math.round(pageCss*sc));if(sh<=0)break;
+          var c2=document.createElement("canvas");c2.width=cv.width;c2.height=sh;var x=c2.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c2.width,sh);x.drawImage(cv,0,sy,cv.width,sh,0,0,cv.width,sh);
+          pdf.addImage(c2.toDataURL("image/jpeg",0.92),"JPEG",0,0,pw,(sh/sc)*k);
+          links.forEach(function(l){var top=l.y-i*pageCss;if(top>=0&&top+l.h<=pageCss+1)pdf.link(l.x*k,top*k,l.w*k,l.h*k,{url:l.url});});}
+        try{document.body.removeChild(f);}catch(e){}
+        res(pdf.output("datauristring").split(",").pop());
+      }).catch(function(e){try{document.body.removeChild(f);}catch(x){}rej(e);});
+    }catch(e){try{document.body.removeChild(f);}catch(x){}rej(e);}}
+    var imgs=[].slice.call(d.images||[]),n=imgs.length;if(!n){setTimeout(go,300);return;}
+    var done=0,fired=false;function one(){if(++done>=n&&!fired){fired=true;setTimeout(go,150);}}
+    imgs.forEach(function(im){if(im.complete)one();else{im.onload=one;im.onerror=one;}});setTimeout(function(){if(!fired){fired=true;go();}},4000);
+  });});}
+function invFileName(o){return "ALKALIFE_PRO_"+String(o.invNo||"Invoice").replace(/[^A-Za-z0-9_-]/g,"_")+".pdf";}
+function b64File(b64,name){var bin=atob(b64),a=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);return new File([a],name,{type:"application/pdf"});}
+// Android: straight to WhatsApp. iPhone/web: the share sheet needs a fresh tap, so show a Share button.
+function sharePdfB64(b64,name,caption,phone,fallback){
+  if(window.AndroidApp&&phone&&AndroidApp.sharePdfFileTo){AndroidApp.sharePdfFileTo(b64,name,caption||"",phone);return;}
+  if(window.AndroidApp&&AndroidApp.sharePdfFile){AndroidApp.sharePdfFile(b64,name,caption||"");return;}
+  var f=null;try{f=b64File(b64,name);}catch(e){}
+  if(!(f&&navigator.canShare&&navigator.canShare({files:[f]}))){if(fallback)fallback();return;}
+  var ov=document.createElement("div");ov.style.cssText="position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:3001;display:flex;align-items:center;justify-content:center;padding:24px";
+  ov.innerHTML='<div style="background:#fff;border-radius:18px;padding:22px;max-width:330px;width:100%;text-align:center"><div style="font-size:40px">📄</div><div style="font-weight:800;font-size:17px;margin:6px 0 4px">Invoice PDF is ready</div><div style="font-size:13px;color:#64748B">Tap Share, then choose WhatsApp.</div>'+
+    '<button id="pdfShareGo" style="margin-top:14px;width:100%;border:0;border-radius:12px;background:#25D366;color:#fff;font-size:16px;font-weight:800;padding:13px">📤 Share PDF</button><button id="pdfShareNo" style="margin-top:8px;width:100%;border:0;background:none;color:#64748B;font-size:14px;padding:8px">Cancel</button></div>';
+  document.body.appendChild(ov);
+  ov.querySelector("#pdfShareNo").onclick=function(){document.body.removeChild(ov);};
+  ov.querySelector("#pdfShareGo").onclick=function(){navigator.share({files:[f],title:name,text:caption||""}).catch(function(){});document.body.removeChild(ov);};}
 function shareInvoice(o){
-  var amt=o.invTotal||0;var link=payPageUrl(amt,o.invNo);
-  if(window.AndroidApp&&AndroidApp.sharePdf){AndroidApp.sharePdf(invoiceHtml(o),String(o.invNo||"Invoice"),"Invoice "+(o.invNo||"")+" from "+BIZ.name+" — "+rupee(amt)+". Tap Pay in the PDF to pay via UPI.");return;}
-  var msg="Invoice "+(o.invNo||"")+" from "+BIZ.name+" — "+rupee(amt)+".\nTap to pay via UPI: "+link;
-  if(navigator.share){navigator.share({title:"ALKALIFE PRO Invoice",text:msg,url:link}).catch(function(){});return;}
-  window.open("https://wa.me/?text="+encodeURIComponent(msg),"_blank");
+  var amt=o.invTotal||0,link=payPageUrl(amt,o.invNo);
+  var cap="Invoice "+(o.invNo||"")+" from "+BIZ.name+" — "+rupee(amt)+". Tap Pay in the PDF to pay via UPI.";
+  function asLink(){var msg="Invoice "+(o.invNo||"")+" from "+BIZ.name+" — "+rupee(amt)+".\nTap to pay via UPI: "+link;
+    if(navigator.share){navigator.share({title:"ALKALIFE PRO Invoice",text:msg,url:link}).catch(function(){});return;}
+    window.open("https://wa.me/?text="+encodeURIComponent(msg),"_blank");}
+  pdfBusy(true);
+  buildInvoicePdf(o).then(function(b64){pdfBusy(false);sharePdfB64(b64,invFileName(o),cap,"",asLink);})
+  .catch(function(){pdfBusy(false);alert("Could not make the PDF (check internet). Sending the pay link instead.");asLink();});
 }
 function supOrderHtml(o){
   var addr=o.address||"";var dt=o.sentAt||o.createdAt||Date.now();var sched=(o.deliverTs)?fmtD(o.deliverTs):"";

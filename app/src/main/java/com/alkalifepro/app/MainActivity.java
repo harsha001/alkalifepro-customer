@@ -23,14 +23,12 @@ import java.io.ByteArrayOutputStream;
 public class MainActivity extends Activity {
     private WebView web;
     private WebView printWeb;
-    private WebView shareWeb;
     private ValueCallback<Uri[]> filePathCallback;
     private static final int FILE_CHOOSER_REQ = 10001;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        if (Build.VERSION.SDK_INT >= 21) { try { WebView.enableSlowWholeDocumentDraw(); } catch (Throwable ignored) {} }
         web = new WebView(this);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -295,21 +293,27 @@ public class MainActivity extends Activity {
             });
         }
 
+        // Share a ready-made PDF (built in the page) straight into one WhatsApp chat.
         @JavascriptInterface
-        public void sharePdf(final String html, final String name, final String caption) {
-            runOnUiThread(new Runnable() {
-                public void run() { shareJid = null; startSharePdf(html, name, caption); }
-            });
-        }
-
-        // Same, but opens WhatsApp straight into this number's chat (e.g. "919876543210").
-        @JavascriptInterface
-        public void sharePdfTo(final String html, final String name, final String caption, final String phone) {
+        public void sharePdfFileTo(final String base64, final String filename, final String caption, final String phone) {
             runOnUiThread(new Runnable() {
                 public void run() {
-                    String p = phone == null ? "" : phone.replaceAll("[^0-9]", "");
-                    shareJid = p.length() >= 10 ? p + "@s.whatsapp.net" : null;
-                    startSharePdf(html, name, caption);
+                    try {
+                        byte[] bytes = android.util.Base64.decode(base64, android.util.Base64.DEFAULT);
+                        java.io.File dir = new java.io.File(getExternalFilesDir(null), "updates");
+                        if (!dir.exists()) dir.mkdirs();
+                        String fn = (filename == null || filename.isEmpty()) ? "invoice.pdf" : filename.replaceAll("[^A-Za-z0-9._-]", "_");
+                        if (!fn.toLowerCase().endsWith(".pdf")) fn = fn + ".pdf";
+                        java.io.File out = new java.io.File(dir, fn);
+                        java.io.FileOutputStream fos = new java.io.FileOutputStream(out);
+                        fos.write(bytes);
+                        fos.close();
+                        String p = phone == null ? "" : phone.replaceAll("[^0-9]", "");
+                        shareJid = p.length() >= 10 ? p + "@s.whatsapp.net" : null;
+                        sendPdf(out, caption);
+                    } catch (Throwable t) {
+                        android.widget.Toast.makeText(MainActivity.this, "Could not share the PDF.", android.widget.Toast.LENGTH_LONG).show();
+                    }
                 }
             });
         }
@@ -333,127 +337,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    private boolean shareDone = true;
     private String shareJid = null;
-
-    private void startSharePdf(String html, final String name, final String caption) {
-        if (!shareDone) { toast("Already preparing the invoice PDF…"); return; }
-        shareDone = false;
-        toast("Preparing invoice PDF…");
-        removeShareWeb();
-        shareWeb = new WebView(MainActivity.this);
-        shareWeb.setBackgroundColor(android.graphics.Color.WHITE);
-        // Attach it BEHIND the app (index 0) so Android actually renders it.
-        android.view.ViewGroup root = (android.view.ViewGroup) findViewById(android.R.id.content);
-        root.addView(shareWeb, 0, new android.widget.FrameLayout.LayoutParams(
-            android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT));
-        final WebView view = shareWeb;
-        view.setWebViewClient(new WebViewClient() {
-            boolean started = false;
-            @Override
-            public void onPageFinished(WebView v, String url) {
-                if (started) return;
-                started = true;
-                view.postDelayed(new Runnable() { public void run() { makePdfAndShare(view, name, caption); } }, 700);
-            }
-        });
-        view.loadDataWithBaseURL("https://alkalife-pro.web.app/", html, "text/html", "utf-8", null);
-        // Safety net: if nothing finished in 15s, draw the page instead.
-        view.postDelayed(new Runnable() { public void run() {
-            if (!shareDone) drawPdfAndShare(view, invoiceFile(name), caption);
-        }}, 15000);
-    }
-
-    private java.io.File invoiceFile(String name) {
-        String fn = (name == null || name.isEmpty()) ? "Invoice" : name.replaceAll("[^A-Za-z0-9._-]", "_");
-        java.io.File dir = new java.io.File(getExternalFilesDir(null), "invoices");
-        if (!dir.exists()) dir.mkdirs();
-        return new java.io.File(dir, "ALKALIFE_PRO_" + fn + ".pdf");
-    }
-
-    private void removeShareWeb() {
-        try {
-            if (shareWeb != null && shareWeb.getParent() != null)
-                ((android.view.ViewGroup) shareWeb.getParent()).removeView(shareWeb);
-        } catch (Throwable ignored) {}
-    }
-
-    private void finishShare(java.io.File f, String caption) {
-        if (shareDone) return;
-        shareDone = true;
-        sendPdf(f, caption);
-        final WebView old = shareWeb;
-        web.postDelayed(new Runnable() { public void run() {
-            try { if (old != null && old.getParent() != null) ((android.view.ViewGroup) old.getParent()).removeView(old); } catch (Throwable ignored) {}
-        }}, 3000);
-    }
-
-    private void makePdfAndShare(final WebView view, String name, final String caption) {
-        if (shareDone) return;
-        final java.io.File out = invoiceFile(name);
-        // Step 1 (8s budget): print engine -> real PDF with clickable Pay link.
-        view.postDelayed(new Runnable() { public void run() {
-            if (!shareDone) drawPdfAndShare(view, out, caption);
-        }}, 8000);
-        try {
-            PrintAttributes attrs = new PrintAttributes.Builder()
-                .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
-                .setResolution(new PrintAttributes.Resolution("pdf", "pdf", 600, 600))
-                .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
-                .build();
-            PrintDocumentAdapter adapter = view.createPrintDocumentAdapter("ALKALIFE_PRO_Invoice");
-            new android.print.PdfPrint(attrs).print(adapter, out, new android.print.PdfPrint.Callback() {
-                public void onSuccess(java.io.File f) {
-                    runOnUiThread(new Runnable() { public void run() {
-                        if (out.length() > 0) finishShare(out, caption); else drawPdfAndShare(view, out, caption);
-                    }});
-                }
-                public void onFailure(String reason) {
-                    runOnUiThread(new Runnable() { public void run() { drawPdfAndShare(view, out, caption); }});
-                }
-            });
-        } catch (Throwable t) {
-            drawPdfAndShare(view, out, caption);
-        }
-    }
-
-    // Fallback: draw the rendered invoice onto A4 PDF pages.
-    private void drawPdfAndShare(WebView view, java.io.File out, String caption) {
-        if (shareDone) return;
-        try {
-            int w = view.getWidth();
-            if (w <= 0) w = getResources().getDisplayMetrics().widthPixels;
-            int contentH = (int) (view.getContentHeight() * getResources().getDisplayMetrics().density);
-            if (contentH <= 0) contentH = view.getHeight();
-            final int pageW = 595, pageH = 842;           // A4 in points
-            float scale = pageW / (float) w;
-            int pages = Math.max(1, (int) Math.ceil(contentH * scale / pageH));
-            // Lay the view out to its full height so the whole invoice is drawn.
-            view.measure(android.view.View.MeasureSpec.makeMeasureSpec(w, android.view.View.MeasureSpec.EXACTLY),
-                android.view.View.MeasureSpec.makeMeasureSpec(contentH, android.view.View.MeasureSpec.EXACTLY));
-            view.layout(0, 0, w, contentH);
-            android.graphics.pdf.PdfDocument doc = new android.graphics.pdf.PdfDocument();
-            for (int p = 0; p < pages; p++) {
-                android.graphics.pdf.PdfDocument.Page page = doc.startPage(
-                    new android.graphics.pdf.PdfDocument.PageInfo.Builder(pageW, pageH, p + 1).create());
-                android.graphics.Canvas c = page.getCanvas();
-                c.drawColor(android.graphics.Color.WHITE);
-                c.scale(scale, scale);
-                c.translate(0, -p * pageH / scale);
-                view.draw(c);
-                doc.finishPage(page);
-            }
-            java.io.FileOutputStream fos = new java.io.FileOutputStream(out);
-            doc.writeTo(fos);
-            fos.close();
-            doc.close();
-            finishShare(out, caption);
-        } catch (Throwable t) {
-            shareDone = true;
-            removeShareWeb();
-            toast("Could not create the invoice PDF.");
-        }
-    }
 
     private void sendPdf(java.io.File f, String caption) {
         try {
