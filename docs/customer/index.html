@@ -233,6 +233,14 @@ function supOrderHtml(o){
     '<div class="foot">ALKALIFE PRO — Delivery Order</div></body></html>';
 }
 function saveSupPdf(o){var h=supOrderHtml(o);if(window.AndroidApp&&AndroidApp.savePdf){AndroidApp.savePdf(h,"DeliveryOrder");}else{var w=window.open("","_blank");if(w){w.document.write(h);w.document.close();}else{alert("Open in the app to save.");}}}
+function shareStoredPdf(dataURL,filename,caption){
+  filename=filename||"sticker.pdf";var b64=String(dataURL||"").split(",")[1]||"";if(!b64){alert("Sticker not available.");return;}
+  if(window.AndroidApp&&AndroidApp.sharePdfFile){AndroidApp.sharePdfFile(b64,filename,caption||"");return;}
+  try{var bin=atob(b64),a=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);
+    var f=new File([a],filename.replace(/[^A-Za-z0-9._-]/g,"_"),{type:"application/pdf"});
+    if(navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f],title:filename,text:caption||""}).catch(function(){});return;}
+  }catch(e){}
+  alert("Sharing a file is not supported here. The sticker will open — use your phone's Share button to send it on WhatsApp.");openStoredPdf(dataURL,filename);}
 function openStoredPdf(dataURL,filename){
   if(!dataURL)return;
   if(window.AndroidApp&&AndroidApp.savePdfFile){var i=dataURL.indexOf(",");AndroidApp.savePdfFile(i>=0?dataURL.slice(i+1):dataURL,filename||"sticker.pdf");return;}

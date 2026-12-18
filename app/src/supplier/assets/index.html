@@ -198,6 +198,14 @@ function supOrderHtml(o){
     '<div class="foot">ALKALIFE PRO — Delivery Order</div></body></html>';
 }
 function saveSupPdf(o){var h=supOrderHtml(o);if(window.AndroidApp&&AndroidApp.savePdf){AndroidApp.savePdf(h,"DeliveryOrder");}else{var w=window.open("","_blank");if(w){w.document.write(h);w.document.close();}else{alert("Open in the app to save.");}}}
+function shareStoredPdf(dataURL,filename,caption){
+  filename=filename||"sticker.pdf";var b64=String(dataURL||"").split(",")[1]||"";if(!b64){alert("Sticker not available.");return;}
+  if(window.AndroidApp&&AndroidApp.sharePdfFile){AndroidApp.sharePdfFile(b64,filename,caption||"");return;}
+  try{var bin=atob(b64),a=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);
+    var f=new File([a],filename.replace(/[^A-Za-z0-9._-]/g,"_"),{type:"application/pdf"});
+    if(navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f],title:filename,text:caption||""}).catch(function(){});return;}
+  }catch(e){}
+  alert("Sharing a file is not supported here. The sticker will open — use your phone's Share button to send it on WhatsApp.");openStoredPdf(dataURL,filename);}
 function openStoredPdf(dataURL,filename){
   if(!dataURL)return;
   if(window.AndroidApp&&AndroidApp.savePdfFile){var i=dataURL.indexOf(",");AndroidApp.savePdfFile(i>=0?dataURL.slice(i+1):dataURL,filename||"sticker.pdf");return;}
@@ -214,7 +222,7 @@ function render(){
     var acc=o.supStatus==="accepted";
     var b=acc?'<button class="sm b-green" disabled>Accepted ✓</button>':'<button class="sm b-blue" onclick="accept(\''+o.id+'\')">✓ Accept order</button>';
     if(o.address)b+='<a class="sm b-teal" style="text-decoration:none" href="'+mapsLink(o.address)+'">📍 Open in Maps</a>';
-    if(o.sticker)b+='<button class="sm b-violet" onclick="supSticker(\''+o.id+'\')">📎 Sticker PDF</button>';
+    if(o.sticker)b+='<button class="sm b-violet" onclick="supSticker(\''+o.id+'\')">📎 Sticker PDF</button><button class="sm" style="background:#25D366;color:#fff" onclick="supShareSticker(\''+o.id+'\')">💬 Sticker on WhatsApp</button>';
     if(o.contactPhone)b+='<a class="sm b-green" style="text-decoration:none" href="tel:'+esc(o.contactPhone)+'">📞 Call '+esc(o.contactPhone)+'</a>';
     var ph=acc?'<span class="pill p-done">ACCEPTED</span>':'<span class="pill p-new">NEW</span>';
     var big=is250(o.product);if(big)ph='<span class="pill" style="background:#F97316;color:#fff;font-size:13px">250 ML</span><br>'+ph;
@@ -229,6 +237,8 @@ function render(){
 }
 function accept(id){db.collection("supplierOrders").doc(id).update({supStatus:"accepted",acceptedAt:Date.now()}).catch(function(){alert("Could not accept. Check internet.");});}
 function supPdf(id){var o=null;for(var i=0;i<sorders.length;i++){if(sorders[i].id===id){o=sorders[i];break;}}if(o)saveSupPdf(o);}
+function supShareSticker(id){var o=null;for(var i=0;i<sorders.length;i++){if(sorders[i].id===id){o=sorders[i];break;}}if(!o)return;
+  db.collection("stickerDefaults").doc(coKey(o.company)).get().then(function(d){if(d.exists&&d.data().pdf){shareStoredPdf(d.data().pdf,d.data().filename||(o.company+" sticker.pdf"),"Sticker for "+o.company);}else{alert("Sticker not available.");}}).catch(function(){alert("Could not load the sticker. Check internet.");});}
 function supSticker(id){var o=null;for(var i=0;i<sorders.length;i++){if(sorders[i].id===id){o=sorders[i];break;}}if(!o)return;db.collection("stickerDefaults").doc(coKey(o.company)).get().then(function(d){if(d.exists&&d.data().pdf){openStoredPdf(d.data().pdf,d.data().filename);}else{alert("Sticker not found for this order.");}}).catch(function(){alert("Could not load sticker. Check internet.");});}
 db.collection("supplierOrders").onSnapshot(function(snap){
   $("conn").style.display="none";

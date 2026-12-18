@@ -227,6 +227,30 @@ public class MainActivity extends Activity {
             try { getSharedPreferences("alk_notify", MODE_PRIVATE).edit().putString("myId", phone == null ? "" : phone).apply(); } catch (Exception ignored) {}
         }
 
+        // Share a PDF we already have (e.g. the sticker) to WhatsApp, falling back to the share sheet.
+        @JavascriptInterface
+        public void sharePdfFile(final String base64, final String filename, final String caption) {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    try {
+                        byte[] bytes = android.util.Base64.decode(base64, android.util.Base64.DEFAULT);
+                        java.io.File dir = new java.io.File(getExternalFilesDir(null), "updates");
+                        if (!dir.exists()) dir.mkdirs();
+                        String fn = (filename == null || filename.isEmpty()) ? "sticker.pdf" : filename.replaceAll("[^A-Za-z0-9._-]", "_");
+                        if (!fn.toLowerCase().endsWith(".pdf")) fn = fn + ".pdf";
+                        java.io.File out = new java.io.File(dir, fn);
+                        java.io.FileOutputStream fos = new java.io.FileOutputStream(out);
+                        fos.write(bytes);
+                        fos.close();
+                        shareJid = null;
+                        sendPdf(out, caption);
+                    } catch (Throwable t) {
+                        android.widget.Toast.makeText(MainActivity.this, "Could not share the PDF.", android.widget.Toast.LENGTH_LONG).show();
+                    }
+                }
+            });
+        }
+
         @JavascriptInterface
         public void savePdfFile(final String base64, final String filename) {
             runOnUiThread(new Runnable() {

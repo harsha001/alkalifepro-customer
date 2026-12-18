@@ -202,6 +202,14 @@ function supOrderHtml(o){
     '<div class="foot">ALKALIFE PRO — Delivery Order</div></body></html>';
 }
 function saveSupPdf(o){var h=supOrderHtml(o);if(window.AndroidApp&&AndroidApp.savePdf){AndroidApp.savePdf(h,"DeliveryOrder");}else{var w=window.open("","_blank");if(w){w.document.write(h);w.document.close();}else{alert("Open in the app to save.");}}}
+function shareStoredPdf(dataURL,filename,caption){
+  filename=filename||"sticker.pdf";var b64=String(dataURL||"").split(",")[1]||"";if(!b64){alert("Sticker not available.");return;}
+  if(window.AndroidApp&&AndroidApp.sharePdfFile){AndroidApp.sharePdfFile(b64,filename,caption||"");return;}
+  try{var bin=atob(b64),a=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);
+    var f=new File([a],filename.replace(/[^A-Za-z0-9._-]/g,"_"),{type:"application/pdf"});
+    if(navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f],title:filename,text:caption||""}).catch(function(){});return;}
+  }catch(e){}
+  alert("Sharing a file is not supported here. The sticker will open — use your phone's Share button to send it on WhatsApp.");openStoredPdf(dataURL,filename);}
 function openStoredPdf(dataURL,filename){
   if(!dataURL)return;
   if(window.AndroidApp&&AndroidApp.savePdfFile){var i=dataURL.indexOf(",");AndroidApp.savePdfFile(i>=0?dataURL.slice(i+1):dataURL,filename||"sticker.pdf");return;}
@@ -282,7 +290,9 @@ function stickerThumb(k){if(!hasSticker(k))return "";var sd=stickerDefaults[k];
   if(!sd.thumb&&!thumbBusy[k]){setTimeout(function(){ensureThumb(k);},0);}
   return '<div onclick="viewSticker(\''+k+'\')" style="margin-top:8px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff;cursor:pointer;width:150px;box-shadow:0 2px 8px rgba(15,23,42,.08)">'+
     '<div data-sth="'+k+'" style="background:#F8FAFC;height:150px;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--mute);text-align:center">'+(sd.thumb?thumbImg(sd.thumb):'<span>Loading preview…</span>')+'</div>'+
-    '<div style="font-size:11px;color:var(--mute);padding:6px 8px;border-top:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">📎 '+esc(sd.filename||"sticker.pdf")+' · tap to open</div></div>';}
+    '<div style="font-size:11px;color:var(--mute);padding:6px 8px;border-top:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">📎 '+esc(sd.filename||"sticker.pdf")+' · tap to open</div></div>'+
+    '<button class="sm" style="margin-top:6px;width:150px;background:#25D366;color:#fff" onclick="shareSticker(\''+k+'\')">💬 Forward on WhatsApp</button>';}
+function shareSticker(k){var sd=stickerDefaults[k];if(!sd||!sd.pdf){alert("No sticker saved.");return;}shareStoredPdf(sd.pdf,sd.filename||((sd.company||"sticker")+".pdf"),"Sticker for "+(sd.company||""));}
 function thumbImg(t){return '<img src="'+t+'" alt="Sticker preview" style="max-width:100%;max-height:150px;object-fit:contain;display:block;margin:auto">';}
 function ensureThumb(k){var sd=stickerDefaults[k];if(!sd||!sd.pdf||sd.thumb||thumbBusy[k])return;thumbBusy[k]=1;
   pdfThumb(sd.pdf).then(function(t){sd.thumb=t;delete thumbBusy[k];
