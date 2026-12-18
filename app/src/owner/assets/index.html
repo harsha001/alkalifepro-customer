@@ -86,7 +86,7 @@ input:focus,select:focus{outline:2px solid var(--blue);border-color:var(--blue)}
 </div>
 <div class="sec">
   <button class="save" style="margin:4px 0 14px;background:#1D4ED8" onclick="openNewOrder()">➕ New order (for a customer)</button>
-  <div class="h" style="margin-top:4px">Orders (newest first)</div>
+  <div id="ownTabs"></div>
   <div class="conn" id="conn">Connecting...</div>
   <div id="list"></div>
 </div>
@@ -140,6 +140,9 @@ function phoneKey(p){return String(p||"").replace(/\D/g,"")||"unknown";}
 function coKey(s){return (String(s||"").trim().toLowerCase().replace(/[^a-z0-9]+/g,"_"))||"unknown";}
 var PROD200="200ml Box (48 bottles)",PROD250="250ml Box";
 function is250(p){return /250/.test(String(p||""));}
+function tabsHtml(tab,nCur,nPast,fn,curLbl,pastLbl){
+  function t(k,l,n){var on=tab===k;return '<button onclick="'+fn+'(\''+k+'\')" style="flex:1;border:0;border-radius:10px;padding:11px 6px;font-size:14px;font-weight:800;background:'+(on?'#1D4ED8':'transparent')+';color:'+(on?'#fff':'var(--mute)')+'">'+l+' ('+n+')</button>';}
+  return '<div style="display:flex;gap:6px;background:#E2E8F0;border-radius:12px;padding:4px;margin:4px 0 10px">'+t("cur",curLbl,nCur)+t("past",pastLbl,nPast)+'</div>';}
 function mapsLink(a){a=String(a||"").trim();if(/^https?:\/\//i.test(a))return a;return "https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(a);}
 function dial(n){var num=String(n).replace(/[^0-9+]/g,"");if(window.AndroidApp&&AndroidApp.dial){AndroidApp.dial(num);}else{window.location.href="tel:"+num;}}
 function invoiceHtml(o){
@@ -411,6 +414,7 @@ function sendSupplier(id){setTimeout(function(){if($("cpMode"))cpNoteUpd();},0);
       '<div class="acts"><button class="sm b-green" onclick="saveSupAddr(\''+id+'\')">💾 Save location</button><button class="sm b-teal" onclick="openSupMapEdit()">📍 Open in Maps</button></div>'+
       cpPicker(so.contactMode||(so.contactPhone?"other":"none"),so.contactMode==="other"?so.contactPhone:"",o.phone)+
       '<div class="acts"><button class="sm b-green" onclick="saveSupContact(\''+id+'\')">💾 Save number</button></div>'+
+      (so.supDelivered?'<div style="font-size:13px;color:#047857;font-weight:800;margin-top:8px">📦 Supplier marked this order delivered ('+fmt(so.supDeliveredAt)+').</div>':'')+
       '<div style="font-size:13px;color:'+(so.supStatus==="accepted"?"var(--green)":"var(--mute)")+';margin-top:8px">'+(so.supStatus==="accepted"?"✅ Supplier has accepted this order.":"⏳ Sent. Waiting for the supplier to accept.")+'</div>'+
       stickerThumb(k)+(hasSticker(k)?'<div class="acts"><button class="sm b-violet" onclick="viewSticker(\''+k+'\')">📎 View sticker</button><button class="sm b-out" onclick="pickSticker(\''+k+'\',\''+cq+'\',\''+id+'\')">Replace</button></div>':'<div class="acts"><button class="sm b-out" onclick="pickSticker(\''+k+'\',\''+cq+'\',\''+id+'\')">📎 Upload sticker</button></div>')+
       '<button class="cancel" onclick="closeSheet()">Close</button>';$("scrim").classList.add("open");return;}
@@ -504,12 +508,18 @@ function pill(o){
   var pd=o.paid?'<span class="pill p-paid">PAID</span>':(o.customerPaid?'<span class="pill p-claim">CLAIMED</span>':'<span class="pill p-unpaid">UNPAID</span>');
   return st+' '+iv+' '+pd;
 }
+var ownTab="cur";
+function setOwnTab(t){ownTab=t;render();window.scrollTo(0,0);}
 function render(){
-  $("sNew").textContent=orders.filter(function(o){return o.status==="New";}).length;
+  var cur=orders.filter(function(o){return !o.completed;}),past=orders.filter(function(o){return !!o.completed;});
+  past.sort(function(a,b){return (b.completedAt||0)-(a.completedAt||0);});
+  $("sNew").textContent=cur.filter(function(o){return o.status==="New";}).length;
   $("sUnpaid").textContent=orders.filter(function(o){return !o.paid;}).length;
-  $("sTotal").textContent=orders.filter(function(o){return o.status==="Delivered";}).length;
-  if(!orders.length){$("list").innerHTML='<div class="empty">No orders yet.</div>';return;}
-  $("list").innerHTML=orders.map(function(o){
+  $("sTotal").textContent=cur.filter(function(o){return o.status==="Delivered";}).length;
+  $("ownTabs").innerHTML=tabsHtml(ownTab,cur.length,past.length,"setOwnTab","📦 Current orders","📁 Past orders");
+  var list=ownTab==="past"?past:cur;
+  if(!list.length){$("list").innerHTML='<div class="empty">'+(ownTab==="past"?'No completed orders yet. Tap ✅ Complete order when an order is delivered and paid.':'No current orders. 🎉')+'</div>';return;}
+  $("list").innerHTML=list.map(function(o){
     var b="";
     if(o.status==="New")b+='<button class="sm b-blue" onclick="setStatus(\''+o.id+'\',\'Accepted\')">✓ Accept order</button>';
     else if(o.status==="Accepted")b+='<button class="sm b-blue" onclick="setStatusWa(\''+o.id+'\',\'Sent\')">Out for delivery</button>';
@@ -521,15 +531,17 @@ function render(){
     b+='<button class="sm b-orange" onclick="openInvoice(\''+o.id+'\')">'+(o.invoiceSent?'Invoice ✓':'Invoice')+'</button>';
     var so=supOrders[o.id];
     if(!so)b+='<button class="sm b-teal" onclick="sendSupplier(\''+o.id+'\')">🚚 Send to supplier</button>';
+    else if(so.supDelivered)b+='<button class="sm b-green" onclick="sendSupplier(\''+o.id+'\')">Supplier delivered ✓</button>';
     else if(so.supStatus==="accepted")b+='<button class="sm b-green" onclick="sendSupplier(\''+o.id+'\')">Supplier accepted ✓</button>';
     else b+='<button class="sm b-out" onclick="sendSupplier(\''+o.id+'\')">Sent to supplier ⏳</button>';
+    b=(o.completed?'<button class="sm b-out" onclick="reopenOrder(\''+o.id+'\')">↩ Move back to current</button>':'<button class="sm" style="background:#15803D;color:#fff" onclick="completeOrder(\''+o.id+'\')">✅ Complete order</button>')+b;
     b+='<button class="sm b-out" style="flex:0 0 auto;min-width:0;padding:9px 12px" onclick="editOrder(\''+o.id+'\')" aria-label="Edit order">✏️ Edit</button>';
     b+='<button class="sm" style="flex:0 0 auto;min-width:0;background:#25D366;color:#fff;padding:9px 12px" onclick="openWa(\''+o.id+'\')" aria-label="WhatsApp customer">💬 WhatsApp</button>';
     b+='<button class="sm" style="flex:0 0 auto;min-width:0;background:#DC2626;color:#fff;padding:9px 12px" onclick="deleteOrder(\''+o.id+'\')" aria-label="Delete order">🗑</button>';
     var sch=(o.schedule&&o.deliverTs)?'<div style="font-size:13px;color:#0D9488;font-weight:800;margin-top:2px">📅 Scheduled for '+fmtD(o.deliverTs)+'</div>':'';
     return '<div class="card"><div class="row"><div><div class="nm">'+esc(o.company)+'</div>'+
       '<div style="font-size:13px;color:var(--mute)">'+esc(o.boxes)+' box'+(o.boxes>1?'es':'')+' &#183; '+esc(o.phone)+'</div>'+
-      sch+((supOrders[o.id]&&supOrders[o.id].supDeliveryTs)?'<div style="font-size:12px;color:#047857;font-weight:800;margin-top:2px">🚚 Supplier delivery: '+new Date(supOrders[o.id].supDeliveryTs).toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short"})+'</div>':'')+(priceOf(coKey(o.company))?'<div style="font-size:12px;color:#0D9488;font-weight:700;margin-top:2px">💰 '+money(priceOf(coKey(o.company)).perBottle)+'/bottle · '+money(orderPriceTotal(o))+' for '+o.boxes+' box'+(o.boxes>1?'es':'')+' incl. GST</div>':'')+(o.byOwner?'<div style="font-size:12px;color:#1D4ED8;font-weight:800;margin-top:2px">📝 Created by you · update via WhatsApp</div>':'')+
+      sch+(o.completed?'<div style="font-size:12px;color:#15803D;font-weight:800;margin-top:2px">✅ Completed '+fmt(o.completedAt)+'</div>':'')+((supOrders[o.id]&&supOrders[o.id].supDelivered)?'<div style="font-size:12px;color:#047857;font-weight:800;margin-top:2px">📦 Supplier marked delivered '+fmt(supOrders[o.id].supDeliveredAt)+'</div>':'')+((supOrders[o.id]&&supOrders[o.id].supDeliveryTs)?'<div style="font-size:12px;color:#047857;font-weight:800;margin-top:2px">🚚 Supplier delivery: '+new Date(supOrders[o.id].supDeliveryTs).toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short"})+'</div>':'')+(priceOf(coKey(o.company))?'<div style="font-size:12px;color:#0D9488;font-weight:700;margin-top:2px">💰 '+money(priceOf(coKey(o.company)).perBottle)+'/bottle · '+money(orderPriceTotal(o))+' for '+o.boxes+' box'+(o.boxes>1?'es':'')+' incl. GST</div>':'')+(o.byOwner?'<div style="font-size:12px;color:#1D4ED8;font-weight:800;margin-top:2px">📝 Created by you · update via WhatsApp</div>':'')+
       '<div style="font-size:12px;color:var(--mute)">'+fmt(o.createdAt)+'</div></div>'+
       '<div style="text-align:right;display:flex;flex-direction:column;gap:4px;align-items:flex-end">'+pill(o)+'</div></div>'+
       '<div class="acts">'+b+'</div></div>';
@@ -654,6 +666,17 @@ function saveEdit(id){var o=findOrder(id);if(!o)return;var e=$("eoErr");function
       ((o.byOwner||!o.customerApp)&&ph?'<button class="save" style="background:#25D366" onclick="openWa(\''+id+'\')">💬 Tell the customer on WhatsApp</button>':'')+
       '<button class="cancel" onclick="closeSheet()">Done</button>';
   }).catch(function(){$("eoBtn").disabled=false;$("eoBtn").textContent="Save changes";err("Could not save. Check internet.");});}
+function completeOrder(id){var o=findOrder(id);if(!o)return;var so=supOrders[id];
+  var warn=[];if(!o.paid)warn.push("• Payment is not marked as received yet.");if(o.status!=="Delivered"&&!(so&&so.supDelivered))warn.push("• It is not marked as delivered yet.");
+  if(!confirm("Complete the order for "+(o.company||"this customer")+" ("+o.boxes+" box"+(o.boxes>1?"es":"")+")?\n\nIt moves to Past orders in the owner, customer and supplier apps."+(warn.length?"\n\n⚠ Please check:\n"+warn.join("\n")+"\n\nComplete anyway?":"")))return;
+  var now=Date.now(),jobs=[db.collection("orders").doc(id).update({completed:true,completedAt:now})];
+  if(so)jobs.push(db.collection("supplierOrders").doc(id).update({completed:true,completedAt:now}));
+  Promise.all(jobs).catch(function(){alert("Could not complete. Check internet.");});}
+function reopenOrder(id){var o=findOrder(id);if(!o)return;
+  if(!confirm("Move "+(o.company||"this order")+" back to Current orders?"))return;
+  var jobs=[db.collection("orders").doc(id).update({completed:false})];
+  if(supOrders[id])jobs.push(db.collection("supplierOrders").doc(id).update({completed:false}));
+  Promise.all(jobs).catch(function(){alert("Could not update. Check internet.");});}
 function setStatusWa(id,s){setStatus(id,s);var o=findOrder(id);if(o&&o.byOwner){setTimeout(function(){openWa(id,s==="Sent"?"out":"delivered");},300);}}
 function waText(o,kind){
   var n=o.boxes+" box"+(o.boxes>1?"es":"");var who=o.company||"";

@@ -85,6 +85,7 @@ input:focus,select:focus{outline:2px solid var(--blue);border-color:var(--blue)}
 </div>
 <div class="sec">
   <div class="h" style="margin-top:4px">Orders from ALKALIFE PRO</div>
+  <div id="supTabs"></div>
   <div class="conn" id="conn">Connecting...</div>
   <div id="list"></div>
 </div>
@@ -136,6 +137,9 @@ function phoneKey(p){return String(p||"").replace(/\D/g,"")||"unknown";}
 function coKey(s){return (String(s||"").trim().toLowerCase().replace(/[^a-z0-9]+/g,"_"))||"unknown";}
 var PROD200="200ml Box (48 bottles)",PROD250="250ml Box";
 function is250(p){return /250/.test(String(p||""));}
+function tabsHtml(tab,nCur,nPast,fn,curLbl,pastLbl){
+  function t(k,l,n){var on=tab===k;return '<button onclick="'+fn+'(\''+k+'\')" style="flex:1;border:0;border-radius:10px;padding:11px 6px;font-size:14px;font-weight:800;background:'+(on?'#1D4ED8':'transparent')+';color:'+(on?'#fff':'var(--mute)')+'">'+l+' ('+n+')</button>';}
+  return '<div style="display:flex;gap:6px;background:#E2E8F0;border-radius:12px;padding:4px;margin:4px 0 10px">'+t("cur",curLbl,nCur)+t("past",pastLbl,nPast)+'</div>';}
 function mapsLink(a){a=String(a||"").trim();if(/^https?:\/\//i.test(a))return a;return "https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(a);}
 function dial(n){var num=String(n).replace(/[^0-9+]/g,"");if(window.AndroidApp&&AndroidApp.dial){AndroidApp.dial(num);}else{window.location.href="tel:"+num;}}
 function invoiceHtml(o){
@@ -262,17 +266,26 @@ function openStoredPdf(dataURL,filename){
 
 var first=true, sorders=[];
 function showBanner(t){var b=$("banner");b.textContent=t;b.classList.add("show");try{if(navigator.vibrate)navigator.vibrate([200,100,200]);}catch(e){}setTimeout(function(){b.classList.remove("show");},4000);}
+var supTab="cur";
+function setSupTab(t){supTab=t;render();window.scrollTo(0,0);}
+function supDone(o){return !!(o.supDelivered||o.completed);}
 function render(){
-  $("sNew").textContent=sorders.filter(function(o){return o.supStatus!=="accepted";}).length;
-  $("sAcc").textContent=sorders.filter(function(o){return o.supStatus==="accepted";}).length;
-  if(!sorders.length){$("list").innerHTML='<div class="empty">No orders yet.</div>';return;}
-  $("list").innerHTML=sorders.map(function(o){
-    var acc=o.supStatus==="accepted";
-    var b=acc?'<button class="sm b-green" disabled>Accepted ✓</button>':'<button class="sm b-blue" onclick="accept(\''+o.id+'\')">✓ Accept order</button>';
+  var cur=sorders.filter(function(o){return !supDone(o);}),past=sorders.filter(supDone);
+  past.sort(function(a,b){return (b.supDeliveredAt||b.completedAt||0)-(a.supDeliveredAt||a.completedAt||0);});
+  $("sNew").textContent=cur.filter(function(o){return o.supStatus!=="accepted";}).length;
+  $("sAcc").textContent=cur.filter(function(o){return o.supStatus==="accepted";}).length;
+  $("supTabs").innerHTML=tabsHtml(supTab,cur.length,past.length,"setSupTab","📦 Current","✅ Completed");
+  var list=supTab==="past"?past:cur;
+  if(!list.length){$("list").innerHTML='<div class="empty">'+(supTab==="past"?'No completed orders yet.':'No current orders. 🎉')+'</div>';return;}
+  $("list").innerHTML=list.map(function(o){
+    var acc=o.supStatus==="accepted",done=supDone(o);
+    var b=done?'':(acc?'<button class="sm b-green" disabled>Accepted ✓</button>':'<button class="sm b-blue" onclick="accept(\''+o.id+'\')">✓ Accept order</button>');
+    if(acc&&!done)b+='<button class="sm" style="background:#15803D;color:#fff" onclick="supMarkDelivered(\''+o.id+'\')">📦 Mark delivered</button>';
+    if(o.supDelivered&&!o.completed)b+='<button class="sm b-out" onclick="supUndoDelivered(\''+o.id+'\')">↩ Undo delivered</button>';
     if(o.address)b+='<a class="sm b-teal" style="text-decoration:none" href="'+mapsLink(o.address)+'">📍 Open in Maps</a>';
     if(o.sticker)b+='<button class="sm b-violet" onclick="supSticker(\''+o.id+'\')">📎 Sticker PDF</button><button class="sm" style="background:#25D366;color:#fff" onclick="supShareSticker(\''+o.id+'\')">💬 Sticker on WhatsApp</button>';
     if(o.contactPhone)b+='<a class="sm b-green" style="text-decoration:none" href="tel:'+esc(o.contactPhone)+'">📞 Call '+esc(o.contactPhone)+'</a>';
-    var ph=acc?'<span class="pill p-done">ACCEPTED</span>':'<span class="pill p-new">NEW</span>';
+    var ph=o.completed?'<span class="pill p-done">✅ COMPLETED</span>':o.supDelivered?'<span class="pill p-done">📦 DELIVERED</span>':acc?'<span class="pill p-done">ACCEPTED</span>':'<span class="pill p-new">NEW</span>';
     var big=is250(o.product);if(big)ph='<span class="pill" style="background:#F97316;color:#fff;font-size:13px">250 ML</span><br>'+ph;
     return '<div class="card"'+(big?' style="border:3px solid #F97316;background:#FFF7ED"':'')+'>'+(big?'<div style="background:#F97316;color:#fff;font-weight:800;border-radius:8px;padding:6px 10px;margin-bottom:8px;text-align:center">⚠ 250 ML ORDER</div>':'')+'<div class="row"><div><div class="nm">'+esc(o.company)+'</div>'+
       '<div style="font-size:13px;'+(big?'color:#C2410C;font-weight:800':'color:var(--mute)')+'">'+esc(o.product||PROD200)+' &#183; '+esc(o.boxes)+' box'+(o.boxes>1?'es':'')+'</div>'+
@@ -280,7 +293,8 @@ function render(){
       (o.contactPhone?'<div style="font-size:13px;color:#15803D;font-weight:700;margin-top:2px">📞 Delivery contact: '+esc(o.contactPhone)+'</div>':'')+
       '<div style="font-size:12px;color:var(--mute)">'+fmt(o.createdAt||o.sentAt)+'</div></div>'+
       '<div style="text-align:right">'+ph+'</div></div>'+
-      (acc?delDatePicker(o):'')+
+      (acc&&!done?delDatePicker(o):'')+
+      (o.supDelivered?'<div style="font-size:12px;color:#047857;font-weight:700;margin-top:6px">📦 Delivered '+fmt(o.supDeliveredAt)+'</div>':'')+
       '<div class="acts">'+b+'</div></div>';
   }).join("");
 }
@@ -295,6 +309,11 @@ function delDatePicker(o){var t=new Date();t.setHours(0,0,0,0);var opts='<option
     '<select onchange="setDelDate(\''+o.id+'\',this.value)" style="width:100%;margin:6px 0 0;padding:11px;border:1px solid var(--line);border-radius:10px;font-size:15px;font-weight:700;background:#fff">'+opts+'</select></div>';}
 function setDelDate(id,v){if(!v)return;var p=v.split("-");var ts=new Date(+p[0],+p[1]-1,+p[2]).getTime();
   db.collection("supplierOrders").doc(id).update({supDeliveryDate:v,supDeliveryTs:ts,supDeliveryAt:Date.now()}).catch(function(){alert("Could not save the date. Check internet.");});}
+function supMarkDelivered(id){var o=null;for(var i=0;i<sorders.length;i++){if(sorders[i].id===id){o=sorders[i];break;}}if(!o)return;
+  if(!confirm("Mark the order for "+o.company+" ("+o.boxes+" box"+(o.boxes>1?"es":"")+") as delivered?\n\nIt moves to your Completed list."))return;
+  db.collection("supplierOrders").doc(id).update({supDelivered:true,supDeliveredAt:Date.now()}).catch(function(){alert("Could not update. Check internet.");});}
+function supUndoDelivered(id){if(!confirm("Move this order back to Current?"))return;
+  db.collection("supplierOrders").doc(id).update({supDelivered:false}).catch(function(){alert("Could not update. Check internet.");});}
 function accept(id){db.collection("supplierOrders").doc(id).update({supStatus:"accepted",acceptedAt:Date.now()}).catch(function(){alert("Could not accept. Check internet.");});}
 function supPdf(id){var o=null;for(var i=0;i<sorders.length;i++){if(sorders[i].id===id){o=sorders[i];break;}}if(o)saveSupPdf(o);}
 function supShareSticker(id){var o=null;for(var i=0;i<sorders.length;i++){if(sorders[i].id===id){o=sorders[i];break;}}if(!o)return;

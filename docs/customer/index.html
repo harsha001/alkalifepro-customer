@@ -117,6 +117,7 @@ input:focus,select:focus{outline:2px solid var(--blue);border-color:var(--blue)}
   </div>
   <div id="annNotice" style="display:none;background:#F0FDFA;border:1px solid #99F6E4;color:#0F766E;border-radius:12px;padding:12px 14px;font-size:14px;margin-bottom:12px"></div>
   <div class="h">My orders &amp; invoices</div>
+  <div id="custTabs"></div>
   <div class="conn" id="conn" style="display:none">Loading...</div>
   <div id="mine"><div class="empty">Your orders appear here after you order.</div></div>
 </div>
@@ -171,6 +172,9 @@ function phoneKey(p){return String(p||"").replace(/\D/g,"")||"unknown";}
 function coKey(s){return (String(s||"").trim().toLowerCase().replace(/[^a-z0-9]+/g,"_"))||"unknown";}
 var PROD200="200ml Box (48 bottles)",PROD250="250ml Box";
 function is250(p){return /250/.test(String(p||""));}
+function tabsHtml(tab,nCur,nPast,fn,curLbl,pastLbl){
+  function t(k,l,n){var on=tab===k;return '<button onclick="'+fn+'(\''+k+'\')" style="flex:1;border:0;border-radius:10px;padding:11px 6px;font-size:14px;font-weight:800;background:'+(on?'#1D4ED8':'transparent')+';color:'+(on?'#fff':'var(--mute)')+'">'+l+' ('+n+')</button>';}
+  return '<div style="display:flex;gap:6px;background:#E2E8F0;border-radius:12px;padding:4px;margin:4px 0 10px">'+t("cur",curLbl,nCur)+t("past",pastLbl,nPast)+'</div>';}
 function mapsLink(a){a=String(a||"").trim();if(/^https?:\/\//i.test(a))return a;return "https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(a);}
 function dial(n){var num=String(n).replace(/[^0-9+]/g,"");if(window.AndroidApp&&AndroidApp.dial){AndroidApp.dial(num);}else{window.location.href="tel:"+num;}}
 function invoiceHtml(o){
@@ -339,10 +343,17 @@ var o=$("ok");o.classList.remove("err");o.innerHTML='<div class="okbig"><span cl
 $("placedTxt").innerHTML=qty+' box'+(qty>1?'es':'')+' for <b>'+esc(name)+'</b><br>'+when+'<br>ALKALIFE PRO has been notified.';$("placedPop").classList.add("show");applyDefaultQty(qty);$("btn").disabled=false;$("btn").textContent="Place order";watchMine();})
    .catch(function(){orderMsg("Could not send your order. Check your internet connection and try again.",true);$("btn").disabled=false;$("btn").textContent="Place order";});
 };
+var custTab="cur";
+function setCustTab(t){custTab=t;renderMine();}
 function renderMine(){
+  var cur=mine.filter(function(o){return !o.completed;}),past=mine.filter(function(o){return !!o.completed;});
+  $("custTabs").innerHTML=mine.length?tabsHtml(custTab,cur.length,past.length,"setCustTab","Current","Past orders"):"";
+  var list=custTab==="past"?past:cur;
   if(!mine.length){$("mine").innerHTML='<div class="empty">No orders yet for this company.</div>';return;}
-  $("mine").innerHTML=mine.map(function(o){
+  if(!list.length){$("mine").innerHTML='<div class="empty">'+(custTab==="past"?'No past orders yet.':'No current orders. Your completed orders are in Past orders.')+'</div>';return;}
+  $("mine").innerHTML=list.map(function(o){
     var st=o.status==="New"?'<span class="pill p-new">NEW</span>':o.status==="Accepted"?'<span class="pill p-sent">✓ ACCEPTED</span>':o.status==="Sent"?'<span class="pill p-sent">ON THE WAY</span>':o.status==="Delivered"?'<span class="pill p-done">DELIVERED</span>':'';
+    if(o.completed)st='<span class="pill p-paid">✅ COMPLETED</span>';
     var inv=o.invoiceSent?'<span class="pill p-inv">INVOICE</span>':'';
     var pd=o.paid?'<span class="pill p-paid">PAID</span>':(o.invoiceSent?'<span class="pill p-unpaid">DUE '+rupee(o.invTotal)+'</span>':'');
     var b="";
