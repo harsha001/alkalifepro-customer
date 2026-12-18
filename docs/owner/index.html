@@ -378,12 +378,13 @@ function mirrorToOrders(){ // keep the customer's order in step with what the su
     if((o.delivAddr||"")===a&&!!o.hasSticker===st){delete mirrorPend[id];return;}
     var sig=a+"|"+st;if(mirrorPend[id]===sig)return;mirrorPend[id]=sig;
     db.collection("orders").doc(id).update({delivAddr:a,hasSticker:st}).catch(function(){delete mirrorPend[id];});});}
-function supRows(o,prod){prod=prod||PROD200;var r='display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px';var m='color:var(--mute)';
+function supRows(o,prod){prod=prod||PROD200;var r='display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px';var m='color:var(--mute)';var sd=supOrders[o.id];
   return '<div style="border:1px solid var(--line);border-radius:10px;padding:2px 14px;margin:6px 0 10px">'+
     '<div style="'+r+'"><span style="'+m+'">Company</span><b>'+esc(o.company)+'</b></div>'+
     '<div style="'+r+'"><span style="'+m+'">Product</span><b id="prodCell" style="'+(is250(prod)?'color:#C2410C;background:#FFEDD5;padding:2px 8px;border-radius:6px':'')+'">'+esc(prod)+'</b></div>'+
     '<div style="'+r+'"><span style="'+m+'">Quantity</span><b>'+esc(o.boxes)+' boxes</b></div>'+
-    '<div style="'+r+';border-bottom:none"><span style="'+m+'">Order date</span><b>'+fmt(o.createdAt)+'</b></div></div>';}
+    '<div style="'+r+(sd&&sd.supDeliveryTs?'':';border-bottom:none')+'"><span style="'+m+'">Order date</span><b>'+fmt(o.createdAt)+'</b></div>'+
+    (sd&&sd.supDeliveryTs?'<div style="'+r+';border-bottom:none"><span style="'+m+'">Delivery date (supplier)</span><b style="color:#047857">🚚 '+new Date(sd.supDeliveryTs).toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short"})+'</b></div>':'')+'</div>';}
 function cpPicker(mode,other,custPh){
   function btn(m,label){var on=mode===m;return '<button type="button" class="sm" data-cp="'+m+'" onclick="cpSet(\''+m+'\')" style="background:'+(on?'#1D4ED8':'#fff')+';color:'+(on?'#fff':'var(--text)')+';border:2px solid '+(on?'#1D4ED8':'var(--line)')+'">'+label+'</button>';}
   return '<label style="margin-top:10px">📞 Delivery contact number for the supplier (optional)</label>'+
@@ -528,7 +529,7 @@ function render(){
     var sch=(o.schedule&&o.deliverTs)?'<div style="font-size:13px;color:#0D9488;font-weight:800;margin-top:2px">📅 Scheduled for '+fmtD(o.deliverTs)+'</div>':'';
     return '<div class="card"><div class="row"><div><div class="nm">'+esc(o.company)+'</div>'+
       '<div style="font-size:13px;color:var(--mute)">'+esc(o.boxes)+' box'+(o.boxes>1?'es':'')+' &#183; '+esc(o.phone)+'</div>'+
-      sch+(priceOf(coKey(o.company))?'<div style="font-size:12px;color:#0D9488;font-weight:700;margin-top:2px">💰 '+money(priceOf(coKey(o.company)).perBottle)+'/bottle · '+money(orderPriceTotal(o))+' for '+o.boxes+' box'+(o.boxes>1?'es':'')+' incl. GST</div>':'')+(o.byOwner?'<div style="font-size:12px;color:#1D4ED8;font-weight:800;margin-top:2px">📝 Created by you · update via WhatsApp</div>':'')+
+      sch+((supOrders[o.id]&&supOrders[o.id].supDeliveryTs)?'<div style="font-size:12px;color:#047857;font-weight:800;margin-top:2px">🚚 Supplier delivery: '+new Date(supOrders[o.id].supDeliveryTs).toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short"})+'</div>':'')+(priceOf(coKey(o.company))?'<div style="font-size:12px;color:#0D9488;font-weight:700;margin-top:2px">💰 '+money(priceOf(coKey(o.company)).perBottle)+'/bottle · '+money(orderPriceTotal(o))+' for '+o.boxes+' box'+(o.boxes>1?'es':'')+' incl. GST</div>':'')+(o.byOwner?'<div style="font-size:12px;color:#1D4ED8;font-weight:800;margin-top:2px">📝 Created by you · update via WhatsApp</div>':'')+
       '<div style="font-size:12px;color:var(--mute)">'+fmt(o.createdAt)+'</div></div>'+
       '<div style="text-align:right;display:flex;flex-direction:column;gap:4px;align-items:flex-end">'+pill(o)+'</div></div>'+
       '<div class="acts">'+b+'</div></div>';

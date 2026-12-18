@@ -280,9 +280,21 @@ function render(){
       (o.contactPhone?'<div style="font-size:13px;color:#15803D;font-weight:700;margin-top:2px">📞 Delivery contact: '+esc(o.contactPhone)+'</div>':'')+
       '<div style="font-size:12px;color:var(--mute)">'+fmt(o.createdAt||o.sentAt)+'</div></div>'+
       '<div style="text-align:right">'+ph+'</div></div>'+
+      (acc?delDatePicker(o):'')+
       '<div class="acts">'+b+'</div></div>';
   }).join("");
 }
+function ymd(d){return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2);}
+function dayLbl(d){return d.toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short"});}
+function delDatePicker(o){var t=new Date();t.setHours(0,0,0,0);var opts='<option value="">Select delivery date…</option>',cur=o.supDeliveryDate||"",found=false;
+  for(var i=0;i<10;i++){var d=new Date(t.getFullYear(),t.getMonth(),t.getDate()+i);var v=ymd(d);if(v===cur)found=true;
+    opts+='<option value="'+v+'"'+(v===cur?' selected':'')+'>'+(i===0?'Today · ':i===1?'Tomorrow · ':'')+dayLbl(d)+'</option>';}
+  if(cur&&!found){var p=cur.split("-");opts+='<option value="'+cur+'" selected>'+dayLbl(new Date(+p[0],+p[1]-1,+p[2]))+'</option>';}
+  return '<div style="margin-top:10px;background:'+(cur?'#ECFDF5':'#FFF7ED')+';border:1px solid '+(cur?'#6EE7B7':'#FDBA74')+';border-radius:12px;padding:10px">'+
+    '<div style="font-size:13px;font-weight:800;color:'+(cur?'#047857':'#C2410C')+'">📅 Delivery date'+(cur?' — set':' — please choose')+'</div>'+
+    '<select onchange="setDelDate(\''+o.id+'\',this.value)" style="width:100%;margin:6px 0 0;padding:11px;border:1px solid var(--line);border-radius:10px;font-size:15px;font-weight:700;background:#fff">'+opts+'</select></div>';}
+function setDelDate(id,v){if(!v)return;var p=v.split("-");var ts=new Date(+p[0],+p[1]-1,+p[2]).getTime();
+  db.collection("supplierOrders").doc(id).update({supDeliveryDate:v,supDeliveryTs:ts,supDeliveryAt:Date.now()}).catch(function(){alert("Could not save the date. Check internet.");});}
 function accept(id){db.collection("supplierOrders").doc(id).update({supStatus:"accepted",acceptedAt:Date.now()}).catch(function(){alert("Could not accept. Check internet.");});}
 function supPdf(id){var o=null;for(var i=0;i<sorders.length;i++){if(sorders[i].id===id){o=sorders[i];break;}}if(o)saveSupPdf(o);}
 function supShareSticker(id){var o=null;for(var i=0;i<sorders.length;i++){if(sorders[i].id===id){o=sorders[i];break;}}if(!o)return;
