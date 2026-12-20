@@ -302,7 +302,7 @@ function openTrash(){
     var list=Object.keys(groups).map(function(k){return groups[k];}).sort(function(a,b){return b.deletedAt-a.deletedAt;});
     var rows=list.map(function(g){
       var left=Math.max(0,Math.ceil((g.deletedAt+TRASH_DAYS*86400000-Date.now())/86400000));
-      var what=g.type==="customer"?"Customer":g.type==="lead"?"Upcoming customer":"Order";
+      var what=g.type==="customer"?"Customer":g.type==="lead"?"Upcoming customer":g.type==="group"?"Branch group":"Order";
       return '<div class="card" style="margin-top:10px"><div class="nm" style="font-size:15px">'+esc(g.label)+'</div>'+
         '<div style="font-size:12px;color:var(--mute)">'+what+' · deleted '+fmt(g.deletedAt)+' · '+left+' day'+(left!=1?'s':'')+' left</div>'+
         '<div class="acts"><button class="sm b-green" onclick="restoreTrash(\''+g.group+'\')">↩ Restore</button>'+
@@ -541,7 +541,7 @@ function render(){
     var sch=(o.schedule&&o.deliverTs)?'<div style="font-size:13px;color:#0D9488;font-weight:800;margin-top:2px">📅 Scheduled for '+fmtD(o.deliverTs)+'</div>':'';
     return '<div class="card"><div class="row"><div><div class="nm">'+esc(o.company)+'</div>'+
       '<div style="font-size:13px;color:var(--mute)">'+esc(o.boxes)+' box'+(o.boxes>1?'es':'')+' &#183; '+esc(o.phone)+'</div>'+
-      sch+(o.completed?'<div style="font-size:12px;color:#15803D;font-weight:800;margin-top:2px">✅ Completed '+fmt(o.completedAt)+'</div>':'')+((supOrders[o.id]&&supOrders[o.id].supDelivered)?'<div style="font-size:12px;color:#047857;font-weight:800;margin-top:2px">📦 Supplier marked delivered '+fmt(supOrders[o.id].supDeliveredAt)+'</div>':'')+((supOrders[o.id]&&supOrders[o.id].supDeliveryTs)?'<div style="font-size:12px;color:#047857;font-weight:800;margin-top:2px">🚚 Supplier delivery: '+new Date(supOrders[o.id].supDeliveryTs).toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short"})+'</div>':'')+(priceOf(coKey(o.company))?'<div style="font-size:12px;color:#0D9488;font-weight:700;margin-top:2px">💰 '+money(priceOf(coKey(o.company)).perBottle)+'/bottle · '+money(orderPriceTotal(o))+' for '+o.boxes+' box'+(o.boxes>1?'es':'')+' incl. GST</div>':'')+(o.byOwner?'<div style="font-size:12px;color:#1D4ED8;font-weight:800;margin-top:2px">📝 Created by you · update via WhatsApp</div>':'')+
+      sch+(groupOfKey(coKey(o.company))?'<div style="font-size:12px;color:#7C3AED;font-weight:800;margin-top:2px">🏢 '+esc(groupOfKey(coKey(o.company)).name)+' (combined billing)'+(o.stmtNo&&!o.paid?' · in '+esc(o.stmtNo):'')+'</div>':'')+(o.completed?'<div style="font-size:12px;color:#15803D;font-weight:800;margin-top:2px">✅ Completed '+fmt(o.completedAt)+'</div>':'')+((supOrders[o.id]&&supOrders[o.id].supDelivered)?'<div style="font-size:12px;color:#047857;font-weight:800;margin-top:2px">📦 Supplier marked delivered '+fmt(supOrders[o.id].supDeliveredAt)+'</div>':'')+((supOrders[o.id]&&supOrders[o.id].supDeliveryTs)?'<div style="font-size:12px;color:#047857;font-weight:800;margin-top:2px">🚚 Supplier delivery: '+new Date(supOrders[o.id].supDeliveryTs).toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short"})+'</div>':'')+(priceOf(coKey(o.company))?'<div style="font-size:12px;color:#0D9488;font-weight:700;margin-top:2px">💰 '+money(priceOf(coKey(o.company)).perBottle)+'/bottle · '+money(orderPriceTotal(o))+' for '+o.boxes+' box'+(o.boxes>1?'es':'')+' incl. GST</div>':'')+(o.byOwner?'<div style="font-size:12px;color:#1D4ED8;font-weight:800;margin-top:2px">📝 Created by you · update via WhatsApp</div>':'')+
       '<div style="font-size:12px;color:var(--mute)">'+fmt(o.createdAt)+'</div></div>'+
       '<div style="text-align:right;display:flex;flex-direction:column;gap:4px;align-items:flex-end">'+pill(o)+'</div></div>'+
       '<div class="acts">'+b+'</div></div>';
@@ -601,6 +601,121 @@ function leadToCustomer(id){var l=findLead(id);if(!l)return;var k=coKey(l.compan
       '<button class="save" style="background:#0D9488" onclick="openNewOrder();$(\'noCo\').value=window._newFrom.co;$(\'noPh\').value=window._newFrom.ph;">➕ Create their first order</button>'+
       '<button class="cancel" onclick="openLeads()">← Back to upcoming</button>';
   }).catch(function(){alert("Could not add. Check internet.");});}
+var billGroups=[];
+db.collection("billGroups").onSnapshot(function(s){billGroups=s.docs.map(function(d){var x=d.data();x.id=d.id;x.members=x.members||[];return x;});billGroups.sort(function(a,b){return String(a.name).localeCompare(String(b.name));});render();if(window._grpRefresh)window._grpRefresh();},function(){});
+function groupOfKey(k){for(var i=0;i<billGroups.length;i++)if(billGroups[i].members.indexOf(k)>=0)return billGroups[i];return null;}
+function findGroup(id){for(var i=0;i<billGroups.length;i++)if(billGroups[i].id===id)return billGroups[i];return null;}
+function grpUnpaid(g){return orders.filter(function(o){return g.members.indexOf(coKey(o.company))>=0&&o.invoiceSent&&!o.paid;}).sort(function(a,b){return (a.createdAt||0)-(b.createdAt||0);});}
+function grpNotInvoiced(g){return orders.filter(function(o){return g.members.indexOf(coKey(o.company))>=0&&!o.invoiceSent&&!o.completed;});}
+function custName(k){var cl=buildCustomers();for(var i=0;i<cl.length;i++)if(cl[i].key===k)return cl[i].company;return k;}
+function openGroups(){window._grpRefresh=openGroups;
+  var rows=billGroups.map(function(g){var u=grpUnpaid(g),t=u.reduce(function(a,o){return a+(+o.invTotal||0);},0);
+    return '<button class="cn" style="width:100%;text-align:left;border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:8px;background:#fff" onclick="openGroup(\''+g.id+'\')">'+
+      '<div style="font-weight:800;font-size:16px">🏢 '+esc(g.name)+'</div><div style="font-size:12px;color:var(--mute)">'+g.members.length+' branch'+(g.members.length!=1?'es':'')+': '+g.members.map(function(k){return esc(custName(k));}).join(", ")+'</div>'+
+      '<div style="font-size:13px;font-weight:800;margin-top:4px;color:'+(t?'#B91C1C':'#15803D')+'">'+(t?'Unpaid: '+rupee(t)+' ('+u.length+' invoice'+(u.length!=1?'s':'')+')':'✓ Nothing unpaid')+'</div></button>';}).join("");
+  $("sheet").innerHTML='<h3>🏢 Branch groups</h3><div style="font-size:12px;color:var(--mute)">Put a customer\'s branches together to send ONE combined bill and take ONE payment for all of them.</div>'+
+    '<button class="save" style="background:#7C3AED;margin-top:10px" onclick="editGroup(\'\')">➕ New branch group</button>'+
+    (billGroups.length?rows:'<div class="empty">No branch groups yet.</div>')+'<button class="cancel" onclick="window._grpRefresh=null;openCustomers()">← Back to customers</button>';
+  $("scrim").classList.add("open");}
+function editGroup(id){window._grpRefresh=null;var g=id?findGroup(id):null;g=g||{name:"",phone:"",contact:"",members:[]};
+  var cl=buildCustomers();
+  var rows=cl.map(function(c){var other=groupOfKey(c.key);var mine=g.members.indexOf(c.key)>=0;
+    return '<label class="grow" data-s="'+esc((c.company+" "+(c.contact||"")).toLowerCase())+'" style="display:flex;align-items:center;gap:12px;padding:9px 4px;border-bottom:1px solid var(--line);margin:0">'+
+      '<input type="checkbox" class="gChk" value="'+c.key+'"'+(mine?' checked':'')+' style="width:22px;height:22px;flex:0 0 auto">'+
+      '<span><b>'+esc(c.company)+'</b>'+(other&&!mine?'<br><span style="font-size:11px;color:#C2410C">now in '+esc(other.name)+' — ticking moves it here</span>':'')+'</span></label>';}).join("");
+  $("sheet").innerHTML='<h3>'+(id?'✏️ Edit':'➕ New')+' branch group</h3>'+
+    '<label>Group / main company name</label><input id="gName" value="'+esc(g.name)+'" placeholder="e.g. XYZ Hotels (all branches)">'+
+    '<label>Billing contact person (optional)</label><input id="gCt" value="'+esc(g.contact||"")+'" placeholder="Who pays the combined bill">'+
+    '<label>Billing WhatsApp number (10 digits)</label><input id="gPh" type="tel" maxlength="10" inputmode="numeric" value="'+esc(g.phone||"")+'" placeholder="Combined bill goes here">'+
+    '<label style="margin-top:12px">Tick the branches</label><input type="search" placeholder="🔍 Search customers" oninput="var q=this.value.toLowerCase();document.querySelectorAll(\'.grow\').forEach(function(r){r.style.display=r.getAttribute(\'data-s\').indexOf(q)>=0?\'\':\'none\';})" style="margin:4px 0">'+
+    '<div style="max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:0 8px">'+rows+'</div>'+
+    '<div id="gErr" style="display:none;color:var(--red);font-size:13px;font-weight:700;margin-top:8px"></div>'+
+    '<button class="save" id="gBtn" style="background:#7C3AED" onclick="saveGroup(\''+(id||"")+'\')">Save group</button>'+
+    (id?'<button class="sm" style="width:100%;margin-top:8px;background:#DC2626;color:#fff" onclick="deleteGroup(\''+id+'\')">🗑 Delete group (branches stay as customers)</button>':'')+
+    '<button class="cancel" onclick="'+(id?'openGroup(\''+id+'\')':'openGroups()')+'">← Back</button>';
+  $("scrim").classList.add("open");}
+function saveGroup(id){var e=$("gErr");function err(t){e.textContent=t;e.style.display="block";}
+  var name=$("gName").value.trim(),ph=$("gPh").value.replace(/[^0-9]/g,""),ct=$("gCt").value.trim();
+  var mem=[].slice.call(document.querySelectorAll(".gChk:checked")).map(function(c){return c.value;});
+  if(!name)return err("Enter the group name.");if(ph&&!/^[0-9]{10}$/.test(ph))return err("Billing number must be 10 digits.");if(mem.length<1)return err("Tick at least one branch.");
+  var b=db.batch(),now=Date.now(),ref=id?db.collection("billGroups").doc(id):db.collection("billGroups").doc();
+  billGroups.forEach(function(g){if(g.id===ref.id)return;var keep=g.members.filter(function(k){return mem.indexOf(k)<0;});if(keep.length!==g.members.length)b.update(db.collection("billGroups").doc(g.id),{members:keep,updatedAt:now});});
+  b.set(ref,{name:name,phone:ph,contact:ct,members:mem,updatedAt:now},{merge:true});
+  $("gBtn").disabled=true;$("gBtn").textContent="Saving…";
+  b.commit().then(function(){openGroup(ref.id);}).catch(function(){$("gBtn").disabled=false;$("gBtn").textContent="Save group";err("Could not save. Check internet.");});}
+function deleteGroup(id){var g=findGroup(id);if(!g)return;if(!confirm("Delete the group \""+g.name+"\"?\n\nThe branches stay as normal customers. You can restore the group from Trash within 30 days."))return;
+  moveToTrash([{col:"billGroups",id:id}],g.name,"group").then(function(){openGroups();}).catch(function(){alert("Could not delete. Check internet.");});}
+function openGroup(id,tries){var g=findGroup(id);if(!g){tries=tries||0;if(tries<25){setTimeout(function(){openGroup(id,tries+1);},150);}else openGroups();return;}window._grpRefresh=function(){if($("grpSel"))return;openGroup(id);};
+  var u=grpUnpaid(g),ni=grpNotInvoiced(g);
+  var rows=u.map(function(o){return '<label style="display:flex;align-items:center;gap:10px;padding:9px 4px;border-bottom:1px solid var(--line);margin:0">'+
+    '<input type="checkbox" class="gInv" value="'+o.id+'" data-a="'+(+o.invTotal||0)+'" checked onchange="grpTotal()" style="width:22px;height:22px;flex:0 0 auto">'+
+    '<span style="flex:1"><b>'+esc(o.invCompany||o.company)+'</b><br><span style="font-size:12px;color:var(--mute)">'+esc(o.invNo||"")+' · '+esc(o.invDate||fmt(o.createdAt))+' · '+esc(o.boxes)+' box'+(o.boxes>1?'es':'')+(o.customerPaid?' · <b style="color:#1D4ED8">customer says paid</b>':'')+'</span></span>'+
+    '<b>'+rupee(o.invTotal||0)+'</b></label>';}).join("");
+  $("sheet").innerHTML='<h3>🏢 '+esc(g.name)+'</h3><div style="font-size:12px;color:var(--mute)">'+g.members.map(function(k){return esc(custName(k));}).join(" · ")+(g.phone?'<br>Bill goes to: '+(g.contact?esc(g.contact)+' · ':'')+esc(g.phone):'<br><b style="color:#C2410C">No billing number — tap Edit to add one.</b>')+'</div>'+
+    '<div id="grpSel" style="font-weight:800;margin-top:10px">Unpaid invoices</div>'+
+    (u.length?'<div style="border:1px solid var(--line);border-radius:10px;padding:0 8px;margin-top:4px">'+rows+'</div>'+
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-size:18px;font-weight:800"><span>Total to pay</span><span id="gTot"></span></div>'+
+      '<button class="save" style="background:#25D366" onclick="sendGroupBill(\''+id+'\')">📄 Send combined bill on WhatsApp</button>'+
+      '<button class="save" style="background:#15803D" onclick="markGroupPaid(\''+id+'\')">💰 Mark selected as paid</button>'
+      :'<div class="empty">✓ No unpaid invoices for this group.</div>')+
+    (ni.length?'<div style="font-size:12px;color:#C2410C;margin-top:8px">'+ni.length+' order'+(ni.length>1?'s are':' is')+' not invoiced yet ('+ni.map(function(o){return esc(o.company);}).join(", ")+'). Create the invoice first (Invoice button) to include '+(ni.length>1?'them':'it')+'.</div>':'')+
+    '<div class="acts"><button class="sm b-out" onclick="editGroup(\''+id+'\')">✏️ Edit group</button></div>'+
+    '<button class="cancel" onclick="openGroups()">← All groups</button>';
+  $("scrim").classList.add("open");grpTotal();}
+function grpSelected(){return [].slice.call(document.querySelectorAll(".gInv:checked")).map(function(c){return findOrder(c.value);}).filter(Boolean);}
+function grpTotal(){var t=grpSelected().reduce(function(a,o){return a+(+o.invTotal||0);},0);if($("gTot"))$("gTot").textContent=rupee(t);return t;}
+function statementHtml(g,list,stNo,total){
+  var rows=list.map(function(o,i){return '<tr><td>'+(i+1)+'</td><td>'+esc(o.invCompany||o.company)+'</td><td>'+esc(o.invNo||"")+'</td><td>'+esc(o.invDate||fmt(o.createdAt))+'</td><td style="text-align:center">'+esc(o.boxes)+'</td><td style="text-align:right">'+rupee(o.invTotal||0)+'</td></tr>';}).join("");
+  var d=new Date().toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"});
+  var pay=upiUri(total)+"&tn="+encodeURIComponent("Statement "+stNo);
+  return '<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{font-family:Arial,Helvetica,sans-serif;color:#0F172A;margin:0;padding:28px;font-size:13px}'+
+    '.hd{display:flex;gap:14px;align-items:center;border-bottom:3px solid #1D4ED8;padding-bottom:12px}.hd img{height:64px}.co{font-size:20px;font-weight:800;color:#1E3A8A}.mt{color:#475569;font-size:12px}'+
+    'table{width:100%;border-collapse:collapse;margin-top:14px}th{background:#1D4ED8;color:#fff;text-align:left;padding:8px;font-size:12px}td{padding:8px;border-bottom:1px solid #E2E8F0}'+
+    '.tot{display:flex;justify-content:flex-end;font-size:20px;font-weight:800;margin-top:12px}.pay{margin-top:18px;border:1px solid #CBD5E1;border-radius:12px;padding:14px;text-align:center;background:#F8FAFC}'+
+    '.paybtn{display:inline-block;margin-top:10px;background:#1D4ED8;color:#fff;text-decoration:none;font-weight:800;font-size:18px;padding:12px 36px;border-radius:10px}</style></head><body>'+
+    '<div class="hd"><img src="'+LOGO+'"><div><div class="co">'+BIZ.name+'</div><div class="mt">'+BIZ.addr+'<br>Phone: '+BIZ.phone+' · GST: '+BIZ.gst+'</div></div></div>'+
+    '<div style="display:flex;justify-content:space-between;margin-top:14px"><div><div class="mt">BILL TO</div><div style="font-size:17px;font-weight:800">'+esc(g.name)+'</div>'+(g.contact?'<div class="mt">'+esc(g.contact)+'</div>':'')+'<div class="mt">Branches: '+g.members.map(function(k){return esc(custName(k));}).join(", ")+'</div></div>'+
+    '<div style="text-align:right"><div style="font-size:20px;font-weight:800;color:#1E3A8A">PAYMENT STATEMENT</div><div class="mt">'+stNo+'<br>'+d+'</div></div></div>'+
+    '<table><tr><th>#</th><th>Branch</th><th>Invoice</th><th>Date</th><th style="text-align:center">Boxes</th><th style="text-align:right">Amount</th></tr>'+rows+'</table>'+
+    '<div class="tot">Total to pay: '+rupee(total)+'</div>'+
+    '<div class="pay"><div>Pay the full amount in ONE payment via any UPI app (GPay / PhonePe / Paytm)<br>UPI ID: <a href="'+pay+'" style="color:#1D4ED8;font-weight:800">'+BIZ.upi+'</a></div>'+
+    '<a class="paybtn" href="'+pay+'">Pay '+rupee(total)+'</a>'+
+    '<div style="margin-top:8px;font-size:10px;color:#64748B">Button not opening your UPI app? <a href="'+payPageUrl(total,stNo)+'" style="color:#1D4ED8">Tap here</a></div></div>'+
+    '<div class="mt" style="margin-top:12px">Bank: '+BIZ.bank+' · A/C: '+BIZ.acc+' · IFSC: '+BIZ.ifsc+' · UPI: '+BIZ.upi+'</div>'+
+    '<div class="mt" style="margin-top:6px">This statement combines the GST invoices listed above (each issued separately per branch). Please pay the total in one payment and mention '+stNo+'.</div>'+
+    '<div style="text-align:right;margin-top:24px">For '+BIZ.name+'<br><br><b>'+BIZ.signatory+'</b><br>Authorized Signatory</div></body></html>';}
+function buildHtmlPdf(html){
+  return Promise.all(PDFLIBS.map(loadScript)).then(function(){return new Promise(function(res,rej){
+    var W=794,f=document.createElement("iframe");f.style.cssText="position:fixed;left:-10000px;top:0;width:"+W+"px;height:1123px;border:0;background:#fff";document.body.appendChild(f);
+    var d=f.contentDocument;d.open();d.write(html);d.close();
+    function go(){try{var H=Math.max(d.body.scrollHeight,d.documentElement.scrollHeight,200);f.style.height=H+"px";
+      var links=[].slice.call(d.querySelectorAll("a[href]")).map(function(a){var r=a.getBoundingClientRect();return {x:r.left,y:r.top,w:r.width,h:r.height,url:a.getAttribute("href")};}).filter(function(l){return l.w>0&&l.h>0&&/^(upi|https?):/i.test(l.url||"");});
+      window.html2canvas(d.documentElement,{scale:2,backgroundColor:"#ffffff",width:W,height:H,windowWidth:W,windowHeight:H,logging:false}).then(function(cv){
+        var pdf=new window.jspdf.jsPDF({unit:"pt",format:"a4",compress:true});var pw=pdf.internal.pageSize.getWidth(),ph=pdf.internal.pageSize.getHeight(),k=pw/W,pageCss=ph/k,sc=cv.width/W;
+        var pages=Math.max(1,Math.ceil((H-4)/pageCss));
+        for(var i=0;i<pages;i++){if(i)pdf.addPage();var sy=Math.round(i*pageCss*sc),sh=Math.min(cv.height-sy,Math.round(pageCss*sc));if(sh<=0)break;
+          var c2=document.createElement("canvas");c2.width=cv.width;c2.height=sh;var x=c2.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c2.width,sh);x.drawImage(cv,0,sy,cv.width,sh,0,0,cv.width,sh);
+          pdf.addImage(c2.toDataURL("image/jpeg",0.92),"JPEG",0,0,pw,(sh/sc)*k);
+          links.forEach(function(l){var top=l.y-i*pageCss;if(top>=0&&top+l.h<=pageCss+1)pdf.link(l.x*k,top*k,l.w*k,l.h*k,{url:l.url});});}
+        try{document.body.removeChild(f);}catch(e){}res(pdf.output("datauristring").split(",").pop());
+      }).catch(function(e){try{document.body.removeChild(f);}catch(x){}rej(e);});}catch(e){try{document.body.removeChild(f);}catch(x){}rej(e);}}
+    var imgs=[].slice.call(d.images||[]),n=imgs.length;if(!n){setTimeout(go,300);return;}var done=0,fired=false;function one(){if(++done>=n&&!fired){fired=true;setTimeout(go,150);}}
+    imgs.forEach(function(im){if(im.complete)one();else{im.onload=one;im.onerror=one;}});setTimeout(function(){if(!fired){fired=true;go();}},4000);});});}
+function sendGroupBill(id){var g=findGroup(id);if(!g)return;var list=grpSelected();if(!list.length){alert("Tick at least one invoice.");return;}
+  var total=Math.round(list.reduce(function(a,o){return a+(+o.invTotal||0);},0)*100)/100;
+  var stNo="ST-"+Date.now().toString(36).toUpperCase().slice(-6);
+  var ph=String(g.phone||"").replace(/[^0-9]/g,"");if(ph.length===10)ph="91"+ph;
+  var cap="Combined bill "+stNo+" from "+BIZ.name+" for "+g.name+" — "+list.length+" invoice"+(list.length>1?"s":"")+", total "+rupee(total)+". Tap Pay in the PDF to pay everything in one payment.";
+  function asLink(){window.location.href="https://wa.me/"+ph+"?text="+encodeURIComponent(cap+" "+payPageUrl(total,stNo));}
+  var b=db.batch(),now=Date.now();list.forEach(function(o){b.update(db.collection("orders").doc(o.id),{stmtNo:stNo,stmtAt:now});});b.commit().catch(function(){});
+  pdfBusy(true,"Preparing combined bill…");
+  buildHtmlPdf(statementHtml(g,list,stNo,total)).then(function(b64){pdfBusy(false);sharePdfB64(b64,"ALKALIFE_PRO_"+stNo+".pdf",cap,ph,asLink);})
+  .catch(function(){pdfBusy(false);alert("Could not make the PDF (check internet). Sending the message with the pay link instead.");asLink();});}
+function markGroupPaid(id){var g=findGroup(id);if(!g)return;var list=grpSelected();if(!list.length){alert("Tick at least one invoice.");return;}
+  var total=list.reduce(function(a,o){return a+(+o.invTotal||0);},0);
+  if(!confirm("Mark "+list.length+" invoice"+(list.length>1?"s":"")+" ("+rupee(total)+") for "+g.name+" as PAID?\n\n"+list.map(function(o){return "• "+(o.invCompany||o.company)+" "+(o.invNo||"")+" "+rupee(o.invTotal||0);}).join("\n")))return;
+  var b=db.batch(),now=Date.now();list.forEach(function(o){b.update(db.collection("orders").doc(o.id),{paid:true,paidAt:now,paidViaGroup:g.name});});
+  b.commit().then(function(){alert("✓ Marked as paid: "+rupee(total));openGroup(id);}).catch(function(){alert("Could not update. Check internet.");});}
 function findOrder(id){for(var i=0;i<orders.length;i++){if(orders[i].id===id)return orders[i];}return null;}
 function openNewOrder(){
   var cl=buildCustomers();window._noCust=cl;
@@ -774,7 +889,7 @@ function openCustomers(){
   var q=window._custQ||"";
   $("sheet").innerHTML='<h3>Customers <span style="font-size:13px;color:var(--mute);font-weight:600">('+custList.length+')</span></h3>'+
     (custList.length?'<div style="position:sticky;top:-1px;background:#fff;z-index:2;padding:4px 0 8px"><input id="custQ" type="search" autocomplete="off" placeholder="🔍 Search name, contact or mobile" value="'+esc(q)+'" oninput="filterCust(this.value)" style="margin:0"></div>':'')+
-    (custList.length?rows+'<div id="custNone" class="empty" style="display:none">No customer matches your search.</div>':'<div class="empty">No customers yet.</div>')+'<button class="sm b-out" style="width:100%;margin-top:12px" onclick="openTrash()">🗑 Trash (restore deleted items)</button><button class="cancel" onclick="closeSheet()">Close</button>';
+    (custList.length?rows+'<div id="custNone" class="empty" style="display:none">No customer matches your search.</div>':'<div class="empty">No customers yet.</div>')+'<button class="sm" style="width:100%;margin-top:12px;background:#7C3AED;color:#fff" onclick="openGroups()">🏢 Branch groups · combined billing</button><button class="sm b-out" style="width:100%;margin-top:8px" onclick="openTrash()">🗑 Trash (restore deleted items)</button><button class="cancel" onclick="closeSheet()">Close</button>';
   $("scrim").classList.add("open");if(window._custQ)filterCust(window._custQ);
 }
 function annToggleAll(){var cbs=document.querySelectorAll(".annChk");var on=$("annAll").checked;for(var i=0;i<cbs.length;i++)cbs[i].checked=on;}

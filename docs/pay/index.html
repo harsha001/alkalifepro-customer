@@ -40,7 +40,7 @@ function q(k){var m=new RegExp("[?&]"+k+"=([^&]*)").exec(location.search);return
 var am=parseFloat(q("am"))||0,inv=q("inv");
 function rupee(n){return "\u20B9"+Number(n||0).toLocaleString('en-IN');}
 document.getElementById("amt").textContent=am>0?rupee(am):"Enter in UPI app";
-if(inv)document.getElementById("inv").textContent="Invoice "+inv;
+if(inv)document.getElementById("inv").textContent=(/^ST-/.test(inv)?"Combined bill ":"Invoice ")+inv;
 function uri(scheme){var u=scheme+"pa="+encodeURIComponent(UPI)+"&pn="+encodeURIComponent(PN)+"&cu=INR";if(am>0)u+="&am="+am.toFixed(2);if(inv)u+="&tn="+encodeURIComponent("Invoice "+inv);return u;}
 // Each tap tries Android "intent:" links first (in-app browsers like Adobe hand
 // these to Android), then the plain UPI link. Nothing runs until a tap.
