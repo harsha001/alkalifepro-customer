@@ -136,7 +136,8 @@ function fmt(ms){try{return new Date(ms).toLocaleString('en-IN',{day:'numeric',m
 function fmtD(ms){try{return new Date(ms).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});}catch(e){return "";}}
 function phoneKey(p){return String(p||"").replace(/\D/g,"")||"unknown";}
 function coKey(s){return (String(s||"").trim().toLowerCase().replace(/[^a-z0-9]+/g,"_"))||"unknown";}
-var PROD200="200ml Box (48 bottles)",PROD250="250ml Box";
+var PROD200="200ml Box (48 bottles)",PROD250="250ml Box (35 bottles)";
+function bottlesIn(p){return /250/.test(String(p||""))?35:48;}
 function is250(p){return /250/.test(String(p||""));}
 function tabsHtml(tab,nCur,nPast,fn,curLbl,pastLbl){
   function t(k,l,n){var on=tab===k;return '<button onclick="'+fn+'(\''+k+'\')" style="flex:1;border:0;border-radius:10px;padding:11px 6px;font-size:14px;font-weight:800;background:'+(on?'#1D4ED8':'transparent')+';color:'+(on?'#fff':'var(--mute)')+'">'+l+' ('+n+')</button>';}
@@ -164,7 +165,7 @@ function invoiceHtml(o){
       '<div style="text-align:right"><div class="ti">TAX INVOICE</div><div class="co">'+esc(o.invNo)+'<br>'+esc(o.invDate||"")+'</div></div>'+
     '</div>'+
     '<table><thead><tr><th>Item</th><th>Qty</th><th>Rate</th><th style="text-align:right">Amount</th></tr></thead>'+
-    '<tbody><tr><td>200ml Box (48 bottles)</td><td>'+o.boxes+'</td><td>'+rupee(o.invRate)+'</td><td style="text-align:right">'+rupee(o.invBase)+'</td></tr></tbody></table>'+
+    '<tbody><tr><td>'+esc(o.invItem||PROD200)+'</td><td>'+o.boxes+'</td><td>'+rupee(o.invRate)+'</td><td style="text-align:right">'+rupee(o.invBase)+'</td></tr></tbody></table>'+
     '<div class="tot"><div>Taxable value: '+rupee(o.invBase)+'</div><div>CGST '+half+'%: '+rupee(cgst)+'</div><div>SGST '+half+'%: '+rupee(sgst)+'</div><div class="g">Total: '+rupee(o.invTotal)+'</div><div style="margin-top:4px">'+(o.paid?"PAID":"UNPAID")+'</div></div>'+
     '<div class="pay"><div class="pd">Pay via any UPI app (GPay / PhonePe / Paytm)<br>UPI ID: <a href="'+upiInv(amt,o.invNo)+'" class="uid" onclick="try{if(window.AndroidApp&&AndroidApp.pay){AndroidApp.pay(\''+upiUri(amt)+'\');return false;}if(parent&&parent.upiPay){parent.upiPay('+amt+');return false;}}catch(e){}">'+BIZ.upi+'</a></div><a href="'+upiInv(amt,o.invNo)+'" class="paybtn" onclick="try{if(window.AndroidApp&&AndroidApp.pay){AndroidApp.pay(\''+upiUri(amt)+'\');return false;}if(parent&&parent.upiPay){parent.upiPay('+amt+');return false;}}catch(e){}">Pay '+rupee(amt)+'</a><div style="margin-top:8px;font-size:10px;color:#64748B">Button not opening your UPI app? <a href="'+payPageUrl(amt,o.invNo)+'" style="color:#1D4ED8">Tap here</a></div></div>'+
     '<div class="bank">Bank: '+BIZ.bank+' &#183; A/C: '+BIZ.acc+' &#183; IFSC: '+BIZ.ifsc+' &#183; UPI: '+BIZ.upi+'</div>'+
@@ -246,7 +247,7 @@ function supOrderHtml(o){
     '</div>'+
     (sched?'<div class="box">📅 Scheduled delivery: '+sched+'</div>':'')+
     '<table><thead><tr><th>Item</th><th style="text-align:right">Quantity</th></tr></thead>'+
-    '<tbody><tr><td>200ml Box (48 bottles)</td><td style="text-align:right">'+esc(o.boxes||0)+' boxes</td></tr></tbody></table>'+
+    '<tbody><tr><td>'+esc(o.product||PROD200)+'</td><td style="text-align:right">'+esc(o.boxes||0)+' boxes</td></tr></tbody></table>'+
     '<div class="co" style="margin-top:18px">Please deliver the above to the delivery location. Thank you.</div>'+
     '<div class="foot">ALKALIFE PRO — Delivery Order</div></body></html>';
 }

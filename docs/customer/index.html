@@ -82,7 +82,7 @@ input:focus,select:focus{outline:2px solid var(--blue);border-color:var(--blue)}
 <div class="sec">
   <div class="h" style="margin-top:4px">Order water</div>
   <div class="card">
-    <div class="nm">200ml Box (48 bottles)</div>
+    <div class="nm" id="prodLbl">200ml Box (48 bottles)</div>
     <label>Quantity</label>
     <select id="qtySel" onchange="qtyChange()">
       <option value="10">10 boxes</option>
@@ -101,7 +101,7 @@ input:focus,select:focus{outline:2px solid var(--blue);border-color:var(--blue)}
     <div id="dateWrap" style="display:none"><label>Delivery date</label><input id="delDate" type="date"></div>
   </div>
   <div class="card">
-    <label>Company name</label><input id="name" placeholder="Company name">
+    <label>Company name</label><input id="name" placeholder="Company name" onblur="loadCustProd()">
     <label>Phone (10 digits)</label><input id="phone" type="tel" inputmode="numeric" maxlength="10" placeholder="10-digit mobile number" onblur="watchMine()">
     <button id="locBtn" class="sm b-teal" style="width:100%;margin-top:12px;padding:12px" onclick="shareLocation()">📍 Share my current location</button>
     <div style="font-size:12px;color:var(--mute);margin-top:4px">Tap once from your delivery spot so we deliver to the exact place.</div>
@@ -170,7 +170,8 @@ function fmt(ms){try{return new Date(ms).toLocaleString('en-IN',{day:'numeric',m
 function fmtD(ms){try{return new Date(ms).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});}catch(e){return "";}}
 function phoneKey(p){return String(p||"").replace(/\D/g,"")||"unknown";}
 function coKey(s){return (String(s||"").trim().toLowerCase().replace(/[^a-z0-9]+/g,"_"))||"unknown";}
-var PROD200="200ml Box (48 bottles)",PROD250="250ml Box";
+var PROD200="200ml Box (48 bottles)",PROD250="250ml Box (35 bottles)";
+function bottlesIn(p){return /250/.test(String(p||""))?35:48;}
 function is250(p){return /250/.test(String(p||""));}
 function tabsHtml(tab,nCur,nPast,fn,curLbl,pastLbl){
   function t(k,l,n){var on=tab===k;return '<button onclick="'+fn+'(\''+k+'\')" style="flex:1;border:0;border-radius:10px;padding:11px 6px;font-size:14px;font-weight:800;background:'+(on?'#1D4ED8':'transparent')+';color:'+(on?'#fff':'var(--mute)')+'">'+l+' ('+n+')</button>';}
@@ -198,7 +199,7 @@ function invoiceHtml(o){
       '<div style="text-align:right"><div class="ti">TAX INVOICE</div><div class="co">'+esc(o.invNo)+'<br>'+esc(o.invDate||"")+'</div></div>'+
     '</div>'+
     '<table><thead><tr><th>Item</th><th>Qty</th><th>Rate</th><th style="text-align:right">Amount</th></tr></thead>'+
-    '<tbody><tr><td>200ml Box (48 bottles)</td><td>'+o.boxes+'</td><td>'+rupee(o.invRate)+'</td><td style="text-align:right">'+rupee(o.invBase)+'</td></tr></tbody></table>'+
+    '<tbody><tr><td>'+esc(o.invItem||PROD200)+'</td><td>'+o.boxes+'</td><td>'+rupee(o.invRate)+'</td><td style="text-align:right">'+rupee(o.invBase)+'</td></tr></tbody></table>'+
     '<div class="tot"><div>Taxable value: '+rupee(o.invBase)+'</div><div>CGST '+half+'%: '+rupee(cgst)+'</div><div>SGST '+half+'%: '+rupee(sgst)+'</div><div class="g">Total: '+rupee(o.invTotal)+'</div><div style="margin-top:4px">'+(o.paid?"PAID":"UNPAID")+'</div></div>'+
     '<div class="pay"><div class="pd">Pay via any UPI app (GPay / PhonePe / Paytm)<br>UPI ID: <a href="'+upiInv(amt,o.invNo)+'" class="uid" onclick="try{if(window.AndroidApp&&AndroidApp.pay){AndroidApp.pay(\''+upiUri(amt)+'\');return false;}if(parent&&parent.upiPay){parent.upiPay('+amt+');return false;}}catch(e){}">'+BIZ.upi+'</a></div><a href="'+upiInv(amt,o.invNo)+'" class="paybtn" onclick="try{if(window.AndroidApp&&AndroidApp.pay){AndroidApp.pay(\''+upiUri(amt)+'\');return false;}if(parent&&parent.upiPay){parent.upiPay('+amt+');return false;}}catch(e){}">Pay '+rupee(amt)+'</a><div style="margin-top:8px;font-size:10px;color:#64748B">Button not opening your UPI app? <a href="'+payPageUrl(amt,o.invNo)+'" style="color:#1D4ED8">Tap here</a></div></div>'+
     '<div class="bank">Bank: '+BIZ.bank+' &#183; A/C: '+BIZ.acc+' &#183; IFSC: '+BIZ.ifsc+' &#183; UPI: '+BIZ.upi+'</div>'+
@@ -280,7 +281,7 @@ function supOrderHtml(o){
     '</div>'+
     (sched?'<div class="box">📅 Scheduled delivery: '+sched+'</div>':'')+
     '<table><thead><tr><th>Item</th><th style="text-align:right">Quantity</th></tr></thead>'+
-    '<tbody><tr><td>200ml Box (48 bottles)</td><td style="text-align:right">'+esc(o.boxes||0)+' boxes</td></tr></tbody></table>'+
+    '<tbody><tr><td>'+esc(o.product||PROD200)+'</td><td style="text-align:right">'+esc(o.boxes||0)+' boxes</td></tr></tbody></table>'+
     '<div class="co" style="margin-top:18px">Please deliver the above to the delivery location. Thank you.</div>'+
     '<div class="foot">ALKALIFE PRO — Delivery Order</div></body></html>';
 }
@@ -336,7 +337,7 @@ $("btn").onclick=function(){
   if(schedule){deliverDate=$("delDate").value;if(!deliverDate){orderMsg("Please choose a delivery date, or select Deliver now.",true);return;}deliverTs=Date.parse(deliverDate+"T00:00:00");}
   if(lastOrderTime&&(Date.now()-lastOrderTime)<10000){if(!confirm("You just placed an order a few seconds ago.\n\nDo you want to place ANOTHER order?")){return;}}
   $("btn").disabled=true;$("btn").textContent="Sending...";
-  db.collection("orders").add({company:name,phone:phone,boxes:qty,item:"200ml Box (48 bottles)",status:"New",paid:false,customerPaid:false,invoiceSent:false,schedule:schedule,deliverDate:deliverDate,deliverTs:deliverTs,createdAt:Date.now()})
+  db.collection("orders").add({company:name,phone:phone,boxes:qty,item:custProd,status:"New",paid:false,customerPaid:false,invoiceSent:false,schedule:schedule,deliverDate:deliverDate,deliverTs:deliverTs,createdAt:Date.now()})
    .then(function(){lastOrderTime=Date.now();try{localStorage.setItem("alk_lastorder",String(lastOrderTime));}catch(e){}try{localStorage.setItem("alk",JSON.stringify({name:name,phone:phone,lastQty:qty}));}catch(e){}setMyId(phone);watchReminderCfg();var when=schedule?("Delivery on "+new Date(deliverTs).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"})):"Delivery as soon as possible";
 var at=new Date().toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit"});
 var o=$("ok");o.classList.remove("err");o.innerHTML='<div class="okbig"><span class="t">&#10003;</span>Order placed at '+at+'</div><div style="margin-top:4px">'+qty+' box'+(qty>1?'es':'')+' · '+esc(name)+' · '+when+'. ALKALIFE PRO has been notified.</div>';o.classList.add("show");
@@ -427,7 +428,11 @@ function custPaid(id){
 function invoiceAlert(){var b=$("banner");b.classList.add("show");try{if(navigator.vibrate)navigator.vibrate([200,100,200]);}catch(e){}setTimeout(function(){b.classList.remove("show");},5000);}
 var unsub=null, curWatch="";
 var linkUnsub=null,curGroup="";
-function watchMine(){
+var custProd=PROD200,prodKey="";
+function loadCustProd(){var n=($("name")&&$("name").value||"").trim();var k=n?coKey(n):"";if(!k||k===prodKey)return;prodKey=k;
+  db.collection("prices").doc(k).get().then(function(d){var p=(d&&d.exists&&d.data().product)||PROD200;custProd=p;var l=$("prodLbl");
+    if(l){l.textContent=p;l.style.color=is250(p)?"#C2410C":"";}}).catch(function(){});}
+function watchMine(){loadCustProd();
   var p=$("phone").value.trim();if(!p||p===curWatch)return;
   curWatch=p;curGroup="";firstMine=true;$("conn").style.display="block";mine=[];renderMine();
   if(linkUnsub){linkUnsub();linkUnsub=null;}

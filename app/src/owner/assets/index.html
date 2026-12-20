@@ -138,7 +138,8 @@ function fmt(ms){try{return new Date(ms).toLocaleString('en-IN',{day:'numeric',m
 function fmtD(ms){try{return new Date(ms).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});}catch(e){return "";}}
 function phoneKey(p){return String(p||"").replace(/\D/g,"")||"unknown";}
 function coKey(s){return (String(s||"").trim().toLowerCase().replace(/[^a-z0-9]+/g,"_"))||"unknown";}
-var PROD200="200ml Box (48 bottles)",PROD250="250ml Box";
+var PROD200="200ml Box (48 bottles)",PROD250="250ml Box (35 bottles)";
+function bottlesIn(p){return /250/.test(String(p||""))?35:48;}
 function is250(p){return /250/.test(String(p||""));}
 function tabsHtml(tab,nCur,nPast,fn,curLbl,pastLbl){
   function t(k,l,n){var on=tab===k;return '<button onclick="'+fn+'(\''+k+'\')" style="flex:1;border:0;border-radius:10px;padding:11px 6px;font-size:14px;font-weight:800;background:'+(on?'#1D4ED8':'transparent')+';color:'+(on?'#fff':'var(--mute)')+'">'+l+' ('+n+')</button>';}
@@ -166,7 +167,7 @@ function invoiceHtml(o){
       '<div style="text-align:right"><div class="ti">TAX INVOICE</div><div class="co">'+esc(o.invNo)+'<br>'+esc(o.invDate||"")+'</div></div>'+
     '</div>'+
     '<table><thead><tr><th>Item</th><th>Qty</th><th>Rate</th><th style="text-align:right">Amount</th></tr></thead>'+
-    '<tbody><tr><td>200ml Box (48 bottles)</td><td>'+o.boxes+'</td><td>'+rupee(o.invRate)+'</td><td style="text-align:right">'+rupee(o.invBase)+'</td></tr></tbody></table>'+
+    '<tbody><tr><td>'+esc(o.invItem||PROD200)+'</td><td>'+o.boxes+'</td><td>'+rupee(o.invRate)+'</td><td style="text-align:right">'+rupee(o.invBase)+'</td></tr></tbody></table>'+
     '<div class="tot"><div>Taxable value: '+rupee(o.invBase)+'</div><div>CGST '+half+'%: '+rupee(cgst)+'</div><div>SGST '+half+'%: '+rupee(sgst)+'</div><div class="g">Total: '+rupee(o.invTotal)+'</div><div style="margin-top:4px">'+(o.paid?"PAID":"UNPAID")+'</div></div>'+
     '<div class="pay"><div class="pd">Pay via any UPI app (GPay / PhonePe / Paytm)<br>UPI ID: <a href="'+upiInv(amt,o.invNo)+'" class="uid" onclick="try{if(window.AndroidApp&&AndroidApp.pay){AndroidApp.pay(\''+upiUri(amt)+'\');return false;}if(parent&&parent.upiPay){parent.upiPay('+amt+');return false;}}catch(e){}">'+BIZ.upi+'</a></div><a href="'+upiInv(amt,o.invNo)+'" class="paybtn" onclick="try{if(window.AndroidApp&&AndroidApp.pay){AndroidApp.pay(\''+upiUri(amt)+'\');return false;}if(parent&&parent.upiPay){parent.upiPay('+amt+');return false;}}catch(e){}">Pay '+rupee(amt)+'</a><div style="margin-top:8px;font-size:10px;color:#64748B">Button not opening your UPI app? <a href="'+payPageUrl(amt,o.invNo)+'" style="color:#1D4ED8">Tap here</a></div></div>'+
     '<div class="bank">Bank: '+BIZ.bank+' &#183; A/C: '+BIZ.acc+' &#183; IFSC: '+BIZ.ifsc+' &#183; UPI: '+BIZ.upi+'</div>'+
@@ -248,7 +249,7 @@ function supOrderHtml(o){
     '</div>'+
     (sched?'<div class="box">📅 Scheduled delivery: '+sched+'</div>':'')+
     '<table><thead><tr><th>Item</th><th style="text-align:right">Quantity</th></tr></thead>'+
-    '<tbody><tr><td>200ml Box (48 bottles)</td><td style="text-align:right">'+esc(o.boxes||0)+' boxes</td></tr></tbody></table>'+
+    '<tbody><tr><td>'+esc(o.product||PROD200)+'</td><td style="text-align:right">'+esc(o.boxes||0)+' boxes</td></tr></tbody></table>'+
     '<div class="co" style="margin-top:18px">Please deliver the above to the delivery location. Thank you.</div>'+
     '<div class="foot">ALKALIFE PRO — Delivery Order</div></body></html>';
 }
@@ -419,10 +420,11 @@ function sendSupplier(id){setTimeout(function(){if($("cpMode"))cpNoteUpd();},0);
       stickerThumb(k)+(hasSticker(k)?'<div class="acts"><button class="sm b-violet" onclick="viewSticker(\''+k+'\')">📎 View sticker</button><button class="sm b-out" onclick="pickSticker(\''+k+'\',\''+cq+'\',\''+id+'\')">Replace</button></div>':'<div class="acts"><button class="sm b-out" onclick="pickSticker(\''+k+'\',\''+cq+'\',\''+id+'\')">📎 Upload sticker</button></div>')+
       '<button class="cancel" onclick="closeSheet()">Close</button>';$("scrim").classList.add("open");return;}
   var pre=defAddr(k);var fromCust=pre.indexOf("maps?q=")>-1;
-  $("sheet").innerHTML='<h3>Send to supplier</h3>'+supRows(o,PROD200)+
+  setTimeout(function(){if($("supProd"))prodHi();},0);
+  $("sheet").innerHTML='<h3>Send to supplier</h3>'+supRows(o,productOf(o))+
     '<label style="font-size:13px;color:var(--mute);font-weight:600">Bottle size</label>'+
     '<select id="supProd" onchange="prodHi()" style="width:100%;padding:12px;border:2px solid var(--line);border-radius:10px;font-size:15px;font-weight:700;margin:4px 0 4px;background:#fff">'+
-      '<option value="'+PROD200+'" selected>200 ml water bottles (48 per box)</option><option value="'+PROD250+'">250 ml water bottles</option></select>'+
+      '<option value="'+PROD200+'"'+(is250(productOf(o))?'':' selected')+'>200 ml water bottles (48 per box)</option><option value="'+PROD250+'"'+(is250(productOf(o))?' selected':'')+'>250 ml water bottles (35 per box)</option></select>'+
     '<div id="prodWarn" style="display:none;background:#F97316;color:#fff;font-weight:800;border-radius:10px;padding:8px 12px;margin:2px 0 10px;text-align:center">⚠ 250 ML ORDER — the supplier will see this highlighted</div>'+
     '<label style="font-size:13px;color:var(--mute);font-weight:600">Delivery location — address or Google Maps link</label>'+
     '<textarea id="supAddr" rows="3" style="width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;font-size:14px;margin:4px 0 2px;box-sizing:border-box" placeholder="Enter address or paste a Google Maps link">'+esc(pre)+'</textarea>'+
@@ -470,9 +472,11 @@ db.collection("addrDefaults").onSnapshot(function(s){addrDefaults={};s.docs.forE
 var prices={};
 db.collection("prices").onSnapshot(function(s){prices={};s.docs.forEach(function(d){prices[d.id]=d.data();});render();},function(){});
 var BOTTLES_PER_BOX=48;
+function custProduct(key){var p=prices[key];return (p&&p.product)||PROD200;}
+function productOf(o){if(o.product)return o.product;if(o.item&&is250(o.item))return o.item;return custProduct(coKey(o.company));}
 function priceOf(key){var p=prices[key];return (p&&+p.perBottle>0)?p:null;}
 function money(n){n=Math.round((+n||0)*100)/100;return "₹"+n.toLocaleString("en-IN",{minimumFractionDigits:n%1?2:0,maximumFractionDigits:2});}
-function orderPriceTotal(o){var p=priceOf(coKey(o.company));if(!p)return 0;return Math.round(p.perBottle*BOTTLES_PER_BOX*(+o.boxes||0));} // prices always include 5% GST
+function orderPriceTotal(o){var p=priceOf(coKey(o.company));if(!p)return 0;return Math.round(p.perBottle*bottlesIn(productOf(o))*(+o.boxes||0));} // prices always include 5% GST
 var phoneLinks={};
 db.collection("phoneLinks").onSnapshot(function(s){phoneLinks={};s.docs.forEach(function(d){phoneLinks[d.id]=d.data();});if(window._lastCust!=null&&$("lnkBox"))$("lnkBox").outerHTML=linkEditor(custList[window._lastCust]);},function(){});
 function linkedGroup(c){var g=[];(c.phones||[]).concat(c.last?[c.last]:[]).forEach(function(p){p=String(p||"").replace(/[^0-9]/g,"");if(p.length!==10)return;var l=phoneLinks[p];var add=(l&&l.phones)?l.phones:[p];add.forEach(function(x){if(g.indexOf(x)<0)g.push(x);});});return g;}
@@ -541,7 +545,7 @@ function render(){
     var sch=(o.schedule&&o.deliverTs)?'<div style="font-size:13px;color:#0D9488;font-weight:800;margin-top:2px">📅 Scheduled for '+fmtD(o.deliverTs)+'</div>':'';
     return '<div class="card"><div class="row"><div><div class="nm">'+esc(o.company)+'</div>'+
       '<div style="font-size:13px;color:var(--mute)">'+esc(o.boxes)+' box'+(o.boxes>1?'es':'')+' &#183; '+esc(o.phone)+'</div>'+
-      sch+(groupOfKey(coKey(o.company))?'<div style="font-size:12px;color:#7C3AED;font-weight:800;margin-top:2px">🏢 '+esc(groupOfKey(coKey(o.company)).name)+' (combined billing)'+(o.stmtNo&&!o.paid?' · in '+esc(o.stmtNo):'')+'</div>':'')+(o.completed?'<div style="font-size:12px;color:#15803D;font-weight:800;margin-top:2px">✅ Completed '+fmt(o.completedAt)+'</div>':'')+((supOrders[o.id]&&supOrders[o.id].supDelivered)?'<div style="font-size:12px;color:#047857;font-weight:800;margin-top:2px">📦 Supplier marked delivered '+fmt(supOrders[o.id].supDeliveredAt)+'</div>':'')+((supOrders[o.id]&&supOrders[o.id].supDeliveryTs)?'<div style="font-size:12px;color:#047857;font-weight:800;margin-top:2px">🚚 Supplier delivery: '+new Date(supOrders[o.id].supDeliveryTs).toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short"})+'</div>':'')+(priceOf(coKey(o.company))?'<div style="font-size:12px;color:#0D9488;font-weight:700;margin-top:2px">💰 '+money(priceOf(coKey(o.company)).perBottle)+'/bottle · '+money(orderPriceTotal(o))+' for '+o.boxes+' box'+(o.boxes>1?'es':'')+' incl. GST</div>':'')+(o.byOwner?'<div style="font-size:12px;color:#1D4ED8;font-weight:800;margin-top:2px">📝 Created by you · update via WhatsApp</div>':'')+
+      sch+(is250(productOf(o))?'<div style="font-size:12px;color:#C2410C;font-weight:800;margin-top:2px">🧴 '+esc(productOf(o))+'</div>':'')+(groupOfKey(coKey(o.company))?'<div style="font-size:12px;color:#7C3AED;font-weight:800;margin-top:2px">🏢 '+esc(groupOfKey(coKey(o.company)).name)+' (combined billing)'+(o.stmtNo&&!o.paid?' · in '+esc(o.stmtNo):'')+'</div>':'')+(o.completed?'<div style="font-size:12px;color:#15803D;font-weight:800;margin-top:2px">✅ Completed '+fmt(o.completedAt)+'</div>':'')+((supOrders[o.id]&&supOrders[o.id].supDelivered)?'<div style="font-size:12px;color:#047857;font-weight:800;margin-top:2px">📦 Supplier marked delivered '+fmt(supOrders[o.id].supDeliveredAt)+'</div>':'')+((supOrders[o.id]&&supOrders[o.id].supDeliveryTs)?'<div style="font-size:12px;color:#047857;font-weight:800;margin-top:2px">🚚 Supplier delivery: '+new Date(supOrders[o.id].supDeliveryTs).toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short"})+'</div>':'')+(priceOf(coKey(o.company))?'<div style="font-size:12px;color:#0D9488;font-weight:700;margin-top:2px">💰 '+money(priceOf(coKey(o.company)).perBottle)+'/bottle · '+money(orderPriceTotal(o))+' for '+o.boxes+' box'+(o.boxes>1?'es':'')+' incl. GST</div>':'')+(o.byOwner?'<div style="font-size:12px;color:#1D4ED8;font-weight:800;margin-top:2px">📝 Created by you · update via WhatsApp</div>':'')+
       '<div style="font-size:12px;color:var(--mute)">'+fmt(o.createdAt)+'</div></div>'+
       '<div style="text-align:right;display:flex;flex-direction:column;gap:4px;align-items:flex-end">'+pill(o)+'</div></div>'+
       '<div class="acts">'+b+'</div></div>';
@@ -725,12 +729,13 @@ function openNewOrder(){
     '<label>Customer / company name</label><input id="noCo" list="noCoList" autocomplete="off" placeholder="Type or pick a customer" oninput="noPick()"><datalist id="noCoList">'+opts+'</datalist>'+
     '<label>Customer phone (10 digits, for WhatsApp)</label><input id="noPh" type="tel" maxlength="10" inputmode="numeric" placeholder="10-digit mobile number">'+
     '<label>Number of boxes</label><input id="noQty" type="number" min="1" inputmode="numeric" value="10">'+
+    '<label>Bottle size</label><select id="noProd"><option value="'+PROD200+'">200 ml — 48 bottles per box</option><option value="'+PROD250+'">250 ml — 35 bottles per box</option></select>'+
     '<label>Delivery</label><select id="noWhen" onchange="$(\'noDateW\').style.display=this.value===\'schedule\'?\'block\':\'none\'"><option value="now">Deliver now (as soon as possible)</option><option value="schedule">Schedule for a date</option></select>'+
     '<div id="noDateW" style="display:none"><label>Delivery date</label><input id="noDate" type="date" min="'+min+'"></div>'+
     '<div id="noErr" style="display:none;color:var(--red);font-size:13px;font-weight:700;margin-top:8px"></div>'+
     '<button class="save" id="noBtn" style="background:#1D4ED8" onclick="createOwnerOrder()">Create order</button><button class="cancel" onclick="closeSheet()">Cancel</button>';
   $("scrim").classList.add("open");}
-function noPick(){var v=$("noCo").value.trim();var cl=window._noCust||[];for(var i=0;i<cl.length;i++){if(coKey(cl[i].company)===coKey(v)){var n=String(defaultNum(cl[i].key,cl[i].last)||"").replace(/[^0-9]/g,"").slice(-10);if(n&&!$("noPh").value)$("noPh").value=n;break;}}}
+function noPick(){var v=$("noCo").value.trim();if($("noProd"))$("noProd").value=custProduct(coKey(v));var cl=window._noCust||[];for(var i=0;i<cl.length;i++){if(coKey(cl[i].company)===coKey(v)){var n=String(defaultNum(cl[i].key,cl[i].last)||"").replace(/[^0-9]/g,"").slice(-10);if(n&&!$("noPh").value)$("noPh").value=n;break;}}}
 function createOwnerOrder(){
   var co=$("noCo").value.trim(),ph=$("noPh").value.replace(/[^0-9]/g,"").slice(-10),q=parseInt($("noQty").value,10)||0;var e=$("noErr");
   function err(t){e.textContent=t;e.style.display="block";}
@@ -739,7 +744,7 @@ function createOwnerOrder(){
   if(q<1)return err("Enter the number of boxes.");
   var sch=$("noWhen").value==="schedule",dd="",dts=0;if(sch){dd=$("noDate").value;if(!dd)return err("Choose a delivery date, or select Deliver now.");dts=Date.parse(dd+"T00:00:00");}
   var now=Date.now();$("noBtn").disabled=true;$("noBtn").textContent="Creating…";
-  db.collection("orders").add({company:co,phone:ph,boxes:q,item:"200ml Box (48 bottles)",status:"Accepted",paid:false,customerPaid:false,invoiceSent:false,schedule:sch,deliverDate:dd,deliverTs:dts,createdAt:now,acceptedAtOwner:now,byOwner:true})
+  db.collection("orders").add({company:co,phone:ph,boxes:q,item:$("noProd").value,product:$("noProd").value,status:"Accepted",paid:false,customerPaid:false,invoiceSent:false,schedule:sch,deliverDate:dd,deliverTs:dts,createdAt:now,acceptedAtOwner:now,byOwner:true})
   .then(function(ref){
     $("sheet").innerHTML='<div style="text-align:center;padding:10px 0"><div class="tick" style="width:64px;height:64px;line-height:64px;font-size:36px;margin:0 auto 10px;border-radius:50%;background:#16A34A;color:#fff;font-weight:800">&#10003;</div><h3 style="margin:0">Order created</h3><div style="color:var(--mute);font-size:14px;margin-top:6px">'+esc(co)+' · '+q+' box'+(q>1?'es':'')+'</div></div>'+
       '<button class="save" style="background:#0D9488" onclick="openWhenReady(\''+ref.id+'\',sendSupplier)">🚚 Send to supplier now</button>'+
@@ -752,6 +757,7 @@ function editOrder(id){var o=findOrder(id);if(!o)return;var so=supOrders[id];
   $("sheet").innerHTML='<h3>✏️ Edit order</h3><div style="font-size:12px;color:var(--mute)">Placed '+fmt(o.createdAt)+(o.byOwner?' · created by you':' · from the customer app')+'</div>'+
     '<label>Customer / company name</label><input id="eoCo" value="'+esc(o.company||"")+'">'+
     '<label>Customer phone (10 digits)</label><input id="eoPh" type="tel" maxlength="10" inputmode="numeric" value="'+esc(o.phone||"")+'">'+
+    '<label>Bottle size</label><select id="eoProd"><option value="'+PROD200+'"'+(is250(productOf(o))?'':' selected')+'>200 ml — 48 bottles per box</option><option value="'+PROD250+'"'+(is250(productOf(o))?' selected':'')+'>250 ml — 35 bottles per box</option></select>'+
     '<label>Number of boxes</label><input id="eoQty" type="number" min="1" inputmode="numeric" value="'+esc(o.boxes||"")+'">'+
     '<label>Delivery</label><select id="eoWhen" onchange="$(\'eoDateW\').style.display=this.value===\'schedule\'?\'block\':\'none\'"><option value="now"'+(sch?'':' selected')+'>Deliver now (as soon as possible)</option><option value="schedule"'+(sch?' selected':'')+'>Schedule for a date</option></select>'+
     '<div id="eoDateW" style="display:'+(sch?'block':'none')+'"><label>Delivery date</label><input id="eoDate" type="date" value="'+esc(dd)+'"></div>'+
@@ -767,12 +773,13 @@ function saveEdit(id){var o=findOrder(id);if(!o)return;var e=$("eoErr");function
   if(q<1)return err("Enter the number of boxes.");
   var sch=$("eoWhen").value==="schedule",dd="",dts=0;if(sch){dd=$("eoDate").value;if(!dd)return err("Choose a delivery date, or select Deliver now.");dts=Date.parse(dd+"T00:00:00");}
   var u={company:co,phone:ph,boxes:q,schedule:sch,deliverDate:dd,deliverTs:dts};
-  var changed=Object.keys(u).some(function(k){return String(o[k]==null?"":o[k])!==String(u[k]);});
+  var prodNew=$("eoProd").value,prodChanged=prodNew!==productOf(o);if(prodChanged)u.product=prodNew;
+  var changed=prodChanged||Object.keys(u).some(function(k){return String(o[k]==null?"":o[k])!==String(u[k]);});
   if(!changed){closeSheet();return;}
   var now=Date.now();u.editedAt=now;
   $("eoBtn").disabled=true;$("eoBtn").textContent="Saving…";
   var jobs=[db.collection("orders").doc(id).update(u)];
-  if(supOrders[id])jobs.push(db.collection("supplierOrders").doc(id).update({company:co,boxes:q,schedule:sch,deliverTs:dts,editedAt:now}));
+  if(supOrders[id])jobs.push(db.collection("supplierOrders").doc(id).update(Object.assign({company:co,boxes:q,schedule:sch,deliverTs:dts,editedAt:now},prodChanged?{product:prodNew}:{})));
   Promise.all(jobs).then(function(){
     var boxesChanged=String(o.boxes)!==String(q);
     $("sheet").innerHTML='<div style="text-align:center;padding:10px 0"><div style="width:64px;height:64px;line-height:64px;font-size:36px;margin:0 auto 10px;border-radius:50%;background:#16A34A;color:#fff;font-weight:800">&#10003;</div><h3 style="margin:0">Order updated</h3><div style="color:var(--mute);font-size:14px;margin-top:6px">'+esc(co)+' · '+q+' box'+(q>1?'es':'')+'</div>'+
@@ -883,7 +890,7 @@ function openCustomers(){
   var rows=custList.map(function(c,i){
     var num=defaultNum(c.key,c.last);
     var hay=[c.company,c.contact||"",num].concat(c.phones||[]).concat(linkedGroup(c)).join(" ").toLowerCase();
-    return '<div class="crow" data-s="'+esc(hay)+'"><button class="cn" onclick="custDetail('+i+')"><div class="nm" style="font-size:15px">'+esc(c.company)+'</div><div style="font-size:12px;color:var(--mute)">'+(c.contact?esc(c.contact)+' · ':'')+esc(num)+' · '+(c.count?c.count+' order'+(c.count!=1?'s':''):'new — no orders yet')+'</div>'+(priceOf(c.key)?'<div style="font-size:12px;color:#0D9488;font-weight:800">💰 '+money(priceOf(c.key).perBottle)+'/bottle incl. GST</div>':'<div style="font-size:12px;color:#C2410C;font-weight:700">💰 No price set</div>')+'</button>'+
+    return '<div class="crow" data-s="'+esc(hay)+'"><button class="cn" onclick="custDetail('+i+')"><div class="nm" style="font-size:15px">'+esc(c.company)+'</div><div style="font-size:12px;color:var(--mute)">'+(c.contact?esc(c.contact)+' · ':'')+esc(num)+' · '+(c.count?c.count+' order'+(c.count!=1?'s':''):'new — no orders yet')+'</div>'+(priceOf(c.key)?'<div style="font-size:12px;color:#0D9488;font-weight:800">💰 '+money(priceOf(c.key).perBottle)+'/bottle incl. GST'+(is250(custProduct(c.key))?' · <span style="color:#C2410C">250 ml</span>':'')+'</div>':'<div style="font-size:12px;color:#C2410C;font-weight:700">💰 No price set</div>')+'</button>'+
       '<button class="sm b-green" style="flex:0 0 auto;min-width:0;padding:9px 12px" onclick="dialIdx('+i+')">📞 Call</button></div>';
   }).join("");
   var q=window._custQ||"";
@@ -926,6 +933,8 @@ function dialDef(){dial($("defNum").value);}
 function saveDefault(i){var c=custList[i];if(!c)return;var num=$("defNum").value.trim();if(!num){alert("Enter a number.");return;}db.collection("callDefaults").doc(c.key).set({company:c.company,number:num,updatedAt:Date.now()}).then(function(){var s=$("defSaved");if(s)s.style.display="block";}).catch(function(){alert("Could not save.");});}
 function priceEditor(key,company){var p=prices[key]||{};var has=+p.perBottle>0;
   return '<div style="background:#F0FDFA;border:1px solid #99F6E4;border-radius:12px;padding:12px;margin:10px 0">'+
+    '<label style="margin-top:0">🧴 Bottle size for this customer</label><select id="pbProd" onchange="pbCalc()" style="width:100%;padding:11px;border:1px solid var(--line);border-radius:10px;font-size:15px;font-weight:700;background:#fff;margin-bottom:6px">'+
+      '<option value="'+PROD200+'"'+(is250(p.product)?'':' selected')+'>200 ml — 48 bottles per box</option><option value="'+PROD250+'"'+(is250(p.product)?' selected':'')+'>250 ml — 35 bottles per box</option></select>'+
     '<label style="margin-top:0">💰 Price per bottle (₹, incl. 5% GST)</label>'+
     '<input id="pbVal" type="number" step="0.01" min="0" inputmode="decimal" value="'+(has?p.perBottle:'')+'" placeholder="e.g. 4.50" oninput="pbCalc()">'+
     '<div id="pbCalc" style="font-size:13px;color:#0F766E;font-weight:700;margin-top:6px"></div>'+
@@ -934,11 +943,11 @@ function priceEditor(key,company){var p=prices[key]||{};var has=+p.perBottle>0;
     (has&&p.updatedAt?'<div style="font-size:11px;color:var(--mute);margin-top:4px">Last changed '+fmt(p.updatedAt)+'</div>':'')+
   '</div>';}
 function pbCalc(){var v=+($("pbVal").value||0),el=$("pbCalc");if(!el)return;if(!(v>0)){el.textContent="";return;}
-  var box=v*BOTTLES_PER_BOX;el.innerHTML="= "+money(box)+" per box of "+BOTTLES_PER_BOX+" bottles (incl. 5% GST)<br><span style=\"font-weight:600;color:var(--mute)\">Before GST: "+money(v/1.05)+" per bottle · "+money(box/1.05)+" per box</span>";}
+  var bp=bottlesIn($("pbProd")?$("pbProd").value:PROD200),box=v*bp;el.innerHTML="= "+money(box)+" per box of "+bp+" bottles (incl. 5% GST)<br><span style=\"font-weight:600;color:var(--mute)\">Before GST: "+money(v/1.05)+" per bottle · "+money(box/1.05)+" per box</span>";}
 function savePrice(key,company){var v=Math.round((+($("pbVal").value||0))*100)/100,m=$("pbMsg");m.style.display="block";
   if(!(v>0)){m.style.color="var(--red)";m.textContent="Enter the price per bottle, e.g. 4.50";return;}
   m.style.color="var(--mute)";m.textContent="Saving…";
-  db.collection("prices").doc(key).set({company:company,perBottle:v,inclGst:true,updatedAt:Date.now()})
+  db.collection("prices").doc(key).set({company:company,perBottle:v,inclGst:true,product:($("pbProd")?$("pbProd").value:PROD200),updatedAt:Date.now()})
   .then(function(){m.style.color="var(--green)";m.textContent="✓ Saved: "+money(v)+" per bottle. New invoices for this customer will use it.";})
   .catch(function(){m.style.color="var(--red)";m.textContent="Could not save. Check internet.";});}
 function clearPrice(key){if(!confirm("Remove the saved price for this customer?"))return;db.collection("prices").doc(key).delete().then(function(){if(window._lastCust!=null)custDetail(window._lastCust);}).catch(function(){alert("Could not remove.");});}
@@ -1034,8 +1043,8 @@ function openInvoice(id){
   var c={company:o.company||c0.company,addr:same?c0.addr:"",gstin:same?c0.gstin:"",rate:c0.rate,gstPct:c0.gstPct};
   var pct=c.gstPct||5;var preset=(pct==5||pct==9||pct==18)?String(pct):"custom";
   var prefillTotal=c.rate?Math.round(c.rate*o.boxes*(1+pct/100)):"";
-  var pp=priceOf(coKey(o.company)),is250o=supOrders[o.id]&&is250(supOrders[o.id].product),priceNote="";
-  if(pp&&!is250o){prefillTotal=orderPriceTotal(o);priceNote='💰 Filled from '+money(pp.perBottle)+'/bottle (incl. GST) × '+BOTTLES_PER_BOX+' × '+o.boxes+' box'+(o.boxes>1?'es':'')+'. You can change it.';}
+  var pp=priceOf(coKey(o.company)),is250o=false,priceNote="",prodO=productOf(o);
+  if(pp&&!is250o){prefillTotal=orderPriceTotal(o);priceNote='💰 Filled from '+money(pp.perBottle)+'/bottle (incl. GST) × '+bottlesIn(prodO)+' bottles × '+o.boxes+' box'+(o.boxes>1?'es':'')+' ('+esc(prodO)+'). You can change it.';}
   else if(pp&&is250o){priceNote='💰 This is a 250 ml order — the saved price is for 200 ml bottles, so enter the total yourself.';}
   if(!(pp&&!is250o)&&o.invoiceSent&&o.invTotal){prefillTotal=o.invTotal;}
   var opts=['5','9','18'].map(function(p){return '<option value="'+p+'" '+(preset===p?'selected':'')+'>'+p+'%</option>';}).join("")+'<option value="custom" '+(preset==="custom"?'selected':'')+'>Custom</option>';
@@ -1063,7 +1072,7 @@ function buildInv(id){
   var m={};for(var k in o)m[k]=o[k];
   m.invCompany=$("iName").value.trim();m.invAddr=$("iAddr").value.trim();m.invGstin=$("iGst").value.trim();
   m.invRate=t.boxPrice;m.invBase=t.base;m.invGst=t.gst;m.invTotal=t.grand;m.invGstPct=t.pct;
-  m.invNo="INV-"+String(id).slice(-5).toUpperCase();m.invDate=new Date().toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"});return m;
+  m.invItem=productOf(o);m.invNo="INV-"+String(id).slice(-5).toUpperCase();m.invDate=new Date().toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"});return m;
 }
 function previewInvoice(id){
   var m=buildInv(id);if(!m)return;window._pend=m;
@@ -1076,7 +1085,7 @@ function previewInvoice(id){
 function confirmSend(id){
   var m=window._pend;if(!m){alert("Please preview again.");return;}
   db.collection("customers").doc(phoneKey(m.phone)).set({company:m.invCompany,phone:m.phone,addr:m.invAddr,gstin:m.invGstin,rate:m.invRate,gstPct:m.invGstPct,updatedAt:Date.now()}).catch(function(){});
-  db.collection("orders").doc(id).update({invoiceSent:true,invNo:m.invNo,invDate:m.invDate,invCompany:m.invCompany,invAddr:m.invAddr,invGstin:m.invGstin,invRate:m.invRate,invBase:m.invBase,invGst:m.invGst,invTotal:m.invTotal,invGstPct:m.invGstPct,invoiceSentAt:Date.now()})
+  db.collection("orders").doc(id).update({invoiceSent:true,invNo:m.invNo,invDate:m.invDate,invCompany:m.invCompany,invAddr:m.invAddr,invGstin:m.invGstin,invRate:m.invRate,invBase:m.invBase,invGst:m.invGst,invTotal:m.invTotal,invGstPct:m.invGstPct,invItem:m.invItem||PROD200,invoiceSentAt:Date.now()})
     .then(function(){var oo=findOrder(id);if(oo&&oo.byOwner){setTimeout(function(){openWa(id,"invoice");},700);}else closeSheet();}).catch(function(){alert("Could not send. Check internet.");});
 }
 </script>
