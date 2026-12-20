@@ -1,0 +1,15 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Collections used by the ALKALIFE PRO customer, owner and supplier apps.
+    // No expiry date. Anything not in this list is blocked.
+    match /{col}/{docId} {
+      allow read, write: if col in [
+        'orders', 'supplierOrders', 'announcements',
+        'customers', 'customerList', 'leads', 'phoneLinks',
+        'callDefaults', 'addrDefaults', 'contactDefaults', 'reminderDays',
+        'prices', 'stickerDefaults', 'trash'
+      ];
+    }
+  }
+}
