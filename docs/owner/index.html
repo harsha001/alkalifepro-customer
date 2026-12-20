@@ -988,8 +988,8 @@ function viewProof(id){var o=null;for(var i=0;i<orders.length;i++){if(orders[i].
 function alertNew(){showBanner("🔔 New order!");}
 db.collection("orders").orderBy("createdAt","desc").onSnapshot(function(snap){
   $("conn").style.display="none";
-  if(!first){snap.docChanges().forEach(function(ch){if(ch.type==="added"&&!ch.doc.metadata.hasPendingWrites){alertNew();}});}
-  orders=snap.docs.map(function(d){var x=d.data();x.id=d.id;return x;});first=false;render();mirrorToOrders();cleanupProofs();
+  if(!first){snap.docChanges().forEach(function(ch){if(ch.type==="added"&&!ch.doc.metadata.hasPendingWrites&&!ch.doc.data().gstOnly){alertNew();}});}
+  orders=snap.docs.map(function(d){var x=d.data();x.id=d.id;return x;}).filter(function(x){return !x.gstOnly;});first=false;render();mirrorToOrders();cleanupProofs();
 },function(){$("conn").textContent="Connection problem.";});
 function closeSheet(){$("scrim").classList.remove("open");}
 $("scrim").addEventListener("click",function(e){if(e.target===$("scrim"))closeSheet();});
