@@ -84,7 +84,8 @@ input:focus,select:focus{outline:2px solid var(--blue);border-color:var(--blue)}
   <div class="stat"><div class="n" id="sAcc" style="color:var(--green)">0</div><div class="l">Accepted</div></div>
 </div>
 <div class="sec">
-  <button class="save" style="margin:4px 0 14px;background:#047857" onclick="openBulkDate()">📅 Set delivery date (select customers)</button>
+  <button class="save" style="margin:4px 0 10px;background:#047857" onclick="openBulkDate()">📅 Set delivery date (select customers)</button>
+  <button class="save" style="margin:0 0 14px;background:#1D4ED8" onclick="openRoute()">🗺️ Delivery route (select customers)</button>
   <div class="h" style="margin-top:4px">Orders from ALKALIFE PRO</div>
   <div id="supTabs"></div>
   <div class="conn" id="conn">Connecting...</div>
@@ -266,11 +267,117 @@ function openStoredPdf(dataURL,filename){
   try{var p=dataURL.split(",");var bin=atob(p[1]);var arr=new Uint8Array(bin.length);for(var k=0;k<bin.length;k++)arr[k]=bin.charCodeAt(k);var blob=new Blob([arr],{type:"application/pdf"});var url=URL.createObjectURL(blob);var w=window.open(url,"_blank");if(!w)window.location.href=url;}catch(e){try{window.open(dataURL,"_blank");}catch(e2){alert("Could not open the PDF.");}}
 }
 
+// ===== Delivery route (owner + supplier): tick customers -> best order from Karmanghat -> Google Maps =====
+var ROUTE_START={lat:17.3446,lng:78.5367,label:"Karmanghat, Hyderabad"};
+var ROUTE_PER_PART=10; // Google Maps takes the start + up to 10 stops in one link
+var geoCache={},geoOn=false,geoPend={},routeSel={},routeTried={};
+function parseLL(s){s=String(s||"");try{s=decodeURIComponent(s);}catch(e){}
+  var pats=[/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/,/[?&](?:q|query|ll|destination|daddr|center|sll)=(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/i,/@(-?\d+\.\d+),(-?\d+\.\d+)/,/^\s*(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)\s*$/];
+  for(var i=0;i<pats.length;i++){var m=s.match(pats[i]);if(m){var a=+m[1],b=+m[2];if(a>6&&a<37&&b>68&&b<98)return {lat:a,lng:b};}}return null;}
+function geoKey(l){var h=5381;for(var i=0;i<l.length;i++){h=(((h<<5)+h)+l.charCodeAt(i))>>>0;}return "g"+h.toString(16)+"_"+l.length;}
+function watchGeo(){if(geoOn)return;geoOn=true;
+  db.collection("geoCache").onSnapshot(function(s){s.docs.forEach(function(d){geoCache[d.id]=d.data();});if(window._routeOpen&&!window._routeResult)drawRoutePick();},function(){});}
+function isLink(a){return /^https?:\/\//i.test(String(a||"").trim());}
+function stopLL(addr){var a=String(addr||"").trim();if(!a)return null;var ll=parseLL(a);if(ll)return ll;
+  var g=geoCache[geoKey(a)];if(g&&g.lat)return {lat:+g.lat,lng:+g.lng};return null;}
+function stopState(addr){var a=String(addr||"").trim();if(!a)return "none";if(stopLL(a))return "ok";
+  if(!isLink(a))return "text";var g=geoCache[geoKey(a)];
+  if(geoPend[geoKey(a)])return "finding";
+  if(g&&g.failed)return "nopin";
+  return (window.AndroidApp&&AndroidApp.resolveLink)?"finding":"nopin";}
+function resolveStop(addr){var a=String(addr||"").trim();if(!isLink(a)||stopLL(a))return;var k=geoKey(a);
+  if(geoPend[k]||routeTried[k]||!(window.AndroidApp&&AndroidApp.resolveLink))return;
+  geoPend[k]=a;routeTried[k]=1;try{AndroidApp.resolveLink(k,a);}catch(e){delete geoPend[k];}}
+window.__linkResolved=function(k,url,lat,lng){var a=geoPend[k];delete geoPend[k];if(!a)return;
+  var ll=(lat&&lng)?{lat:+lat,lng:+lng}:parseLL(url);
+  var doc=ll?{link:a,lat:ll.lat,lng:ll.lng,finalUrl:String(url||"").slice(0,500),at:Date.now()}:{link:a,failed:true,finalUrl:String(url||"").slice(0,500),at:Date.now()};
+  geoCache[k]=doc;db.collection("geoCache").doc(k).set(doc).catch(function(){});
+  if(window._routeOpen&&!window._routeResult)drawRoutePick();};
+function kmBetween(a,b){var R=6371,t=Math.PI/180,dl=(b.lat-a.lat)*t,dn=(b.lng-a.lng)*t;
+  var x=Math.sin(dl/2)*Math.sin(dl/2)+Math.cos(a.lat*t)*Math.cos(b.lat*t)*Math.sin(dn/2)*Math.sin(dn/2);return 2*R*Math.asin(Math.sqrt(x));}
+// shortest order: nearest stop first, then improve by reversing stretches (2-opt); start fixed at Karmanghat, end anywhere
+function bestOrder(pts){var left=pts.slice(),path=[],cur=ROUTE_START;
+  while(left.length){var bi=0,bd=1e9;for(var i=0;i<left.length;i++){var d=kmBetween(cur,left[i].ll);if(d<bd){bd=d;bi=i;}}cur=left[bi].ll;path.push(left.splice(bi,1)[0]);}
+  function len(p){var s=0,c=ROUTE_START;for(var i=0;i<p.length;i++){s+=kmBetween(c,p[i].ll);c=p[i].ll;}return s;}
+  var better=true,guard=0;while(better&&guard++<200){better=false;
+    for(var i=0;i<path.length-1;i++)for(var j=i+1;j<path.length;j++){var np=path.slice(0,i).concat(path.slice(i,j+1).reverse(),path.slice(j+1));
+      if(len(np)<len(path)-0.01){path=np;better=true;}}}
+  return {path:path,km:len(path)};}
+function mapsDirUrl(origin,stops){var enc=function(s){return encodeURIComponent(s.ll?(s.ll.lat.toFixed(6)+","+s.ll.lng.toFixed(6)):s.text);};
+  var dest=stops[stops.length-1],way=stops.slice(0,-1);
+  return "https://www.google.com/maps/dir/?api=1&origin="+(origin.ll?enc(origin):encodeURIComponent(origin.label))+"&destination="+enc(dest)+
+    (way.length?"&waypoints="+way.map(enc).join("%7C"):"")+"&travelmode=driving";}
+function todayYmd(){var d=new Date();return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2);}
+function routeDayLbl(v){if(!v)return "";var p=v.split("-"),d=new Date(+p[0],+p[1]-1,+p[2]),t=todayYmd();
+  var tm=new Date();tm.setDate(tm.getDate()+1);var tmv=tm.getFullYear()+"-"+("0"+(tm.getMonth()+1)).slice(-2)+"-"+("0"+tm.getDate()).slice(-2);
+  return (v===t?"Today · ":v===tmv?"Tomorrow · ":"")+d.toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short"});}
+function routeOpenSheet(){$("scrim").classList.add("open");}
+function openRoute(){watchGeo();window._routeOpen=true;window._routeResult=false;
+  var stops=routeSource(),t=todayYmd(),any=false;
+  stops.forEach(function(s){if(routeSel[s.key])any=true;resolveStop(s.addr);});
+  if(!any)stops.forEach(function(s){if(s.date===t&&s.addr)routeSel[s.key]=true;});
+  drawRoutePick();routeOpenSheet();$("sheet").scrollTop=0;}
+function closeRoute(){window._routeOpen=false;$("scrim").classList.remove("open");}
+function routeTick(k,on){if(on)routeSel[k]=true;else delete routeSel[k];routeCount();}
+function routeTickWhere(mode){var t=todayYmd();routeSel={};routeSource().forEach(function(s){if(!s.addr)return;if(mode==="all"||(mode==="today"&&s.date===t))routeSel[s.key]=true;});drawRoutePick();}
+function routeCount(){var n=Object.keys(routeSel).length,b=$("rtBtn");if(b){b.textContent=n?("🗺️ Show best route for "+n+" customer"+(n>1?"s":"")):"🗺️ Show best route";b.disabled=!n;}}
+function drawRoutePick(){if(!$("sheet"))return;var stops=routeSource(),t=todayYmd();
+  var nToday=stops.filter(function(s){return s.date===t&&s.addr;}).length;
+  var stTxt={ok:'<span style="color:#047857;font-weight:700">📍 Map pin ready</span>',finding:'<span style="color:#B45309;font-weight:700">⏳ Reading map link…</span>',
+    nopin:'<span style="color:#C2410C;font-weight:700">⚠ Short map link — open this app on Android once to read it</span>',
+    text:'<span style="color:#B45309;font-weight:700">📝 Address text (no exact pin)</span>',none:'<span style="color:var(--red);font-weight:700">No location saved</span>'};
+  var rows=stops.map(function(s){var st=stopState(s.addr),dis=!s.addr;
+    return '<label style="display:flex;align-items:center;gap:12px;padding:11px 4px;border-bottom:1px solid var(--line);margin:0'+(dis?';opacity:.55':'')+'">'+
+      '<input type="checkbox" '+(dis?'disabled ':'')+(routeSel[s.key]&&!dis?'checked ':'')+'onchange="routeTick(\''+s.key+'\',this.checked)" style="width:22px;height:22px;flex:0 0 auto">'+
+      '<span style="flex:1"><b style="font-size:15px">'+esc(s.name)+'</b>'+(s.big?' <span class="pill" style="background:#F97316;color:#fff">250 ML</span>':'')+
+      (s.sub?'<br><span style="font-size:12px;color:var(--mute)">'+esc(s.sub)+'</span>':'')+
+      (s.date?'<br><span style="font-size:12px;font-weight:700;color:'+(s.date===t?'#047857':'#1D4ED8')+'">📅 '+routeDayLbl(s.date)+'</span>':'')+
+      '<br><span style="font-size:12px">'+stTxt[st]+'</span></span></label>';}).join("");
+  $("sheet").innerHTML='<h3>🗺️ Delivery route</h3><div style="font-size:13px;color:var(--mute)">Start: <b style="color:var(--text)">📍 Karmanghat, Hyderabad</b>. Tick the customers for this trip — the app puts them in the shortest order and opens Google Maps.</div>'+
+    (stops.length?
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 2px">'+
+        '<button class="sm b-green" onclick="routeTickWhere(\'today\')">Tick today\'s deliveries ('+nToday+')</button>'+
+        '<button class="sm b-blue" onclick="routeTickWhere(\'all\')">Tick all</button>'+
+        '<button class="sm b-out" onclick="routeTickWhere(\'none\')">Clear</button></div>'+rows+
+      '<button class="save" id="rtBtn" style="background:#1D4ED8" onclick="showRoute()">🗺️ Show best route</button>'
+      :'<div class="empty">No current orders with a delivery location.</div>')+
+    '<button class="cancel" onclick="closeRoute()">Close</button>';
+  routeCount();}
+function showRoute(){var stops=routeSource().filter(function(s){return routeSel[s.key]&&s.addr;});if(!stops.length)return;
+  var pins=[],texts=[],skipped=[];
+  stops.forEach(function(s){var ll=stopLL(s.addr);if(ll)pins.push({s:s,ll:ll});else if(!isLink(s.addr))texts.push({s:s,text:s.addr});else skipped.push(s);});
+  var r=bestOrder(pins),seq=r.path.concat(texts);window._routeResult=true;
+  var parts=[],origin={label:ROUTE_START.label};
+  for(var i=0;i<seq.length;i+=ROUTE_PER_PART){var chunk=seq.slice(i,i+ROUTE_PER_PART);parts.push({url:mapsDirUrl(origin,chunk),from:i+1,to:i+chunk.length});origin=chunk[chunk.length-1];}
+  var list='<div style="padding:10px 4px;border-bottom:1px solid var(--line);font-weight:800;color:#047857">🏁 Start — Karmanghat, Hyderabad</div>'+
+    seq.map(function(x,i){return '<div style="display:flex;gap:10px;align-items:flex-start;padding:10px 4px;border-bottom:1px solid var(--line)">'+
+      '<div style="flex:0 0 28px;height:28px;border-radius:50%;background:#1D4ED8;color:#fff;font-weight:800;text-align:center;line-height:28px">'+(i+1)+'</div>'+
+      '<div style="flex:1"><b>'+esc(x.s.name)+'</b>'+(x.s.big?' <span class="pill" style="background:#F97316;color:#fff">250 ML</span>':'')+(x.s.sub?'<br><span style="font-size:12px;color:var(--mute)">'+esc(x.s.sub)+'</span>':'')+
+      (x.text?'<br><span style="font-size:12px;color:#B45309">📝 By address text — placed last</span>':'')+'</div>'+
+      '<a class="sm b-teal" style="text-decoration:none;flex:0 0 46px;width:46px;min-width:0;padding:8px 0;text-align:center" href="'+mapsLink(x.s.addr)+'">📍</a></div>';}).join("");
+  var btns=parts.map(function(p,i){return '<a class="save" style="display:block;text-align:center;text-decoration:none;background:#047857;margin-top:10px" href="'+p.url+'">'+
+    (parts.length>1?('🧭 Part '+(i+1)+' in Google Maps (stops '+p.from+'–'+p.to+')'):'🧭 Open route in Google Maps')+'</a>';}).join("");
+  $("sheet").innerHTML='<h3>🧭 Best route — '+seq.length+' stop'+(seq.length>1?'s':'')+'</h3>'+
+    (pins.length>1?'<div style="font-size:13px;color:var(--mute)">About '+Math.round(r.km*1.3)+' km by road (estimate). Google Maps shows the exact time and traffic.</div>':'')+
+    (parts.length>1?'<div style="font-size:12px;color:#B45309;font-weight:700;margin-top:6px">Google Maps takes 10 stops per route, so the trip is in '+parts.length+' parts. Open Part 2 when Part 1 is done.</div>':'')+
+    btns+'<div style="margin-top:12px">'+list+'</div>'+
+    (skipped.length?'<div style="margin-top:10px;font-size:13px;color:#C2410C;font-weight:700">⚠ Not in the route (short map link not read yet): '+skipped.map(function(s){return esc(s.name);}).join(", ")+'. Open them with 📍 separately, or open this screen once in the Android app.</div>':'')+
+    '<button class="cancel" onclick="window._routeResult=false;drawRoutePick()">← Change customers</button><button class="cancel" onclick="closeRoute()">Close</button>';$("sheet").scrollTop=0;}
+
 var first=true, sorders=[];
 function showBanner(t){var b=$("banner");b.textContent=t;b.classList.add("show");try{if(navigator.vibrate)navigator.vibrate([200,100,200]);}catch(e){}setTimeout(function(){b.classList.remove("show");},4000);}
 var supTab="cur";
 function setSupTab(t){supTab=t;render();window.scrollTo(0,0);}
 function supDone(o){return !!(o.supDelivered||o.completed);}
+function routeSource(){var by={},out=[];
+  sorders.filter(function(o){return !supDone(o);}).forEach(function(o){var k=coKey(o.company),addr=String(o.address||"").trim();
+    var x=by[k];if(!x){x=by[k]={key:k,name:o.company,addr:addr,boxes:0,big:false,date:"",n:0};out.push(x);}
+    if(!x.addr&&addr)x.addr=addr;x.boxes+=(+o.boxes||0);x.n++;if(is250(o.product))x.big=true;
+    var d=o.supDeliveryDate||"";if(d&&(!x.date||d<x.date))x.date=d;});
+  out.forEach(function(x){x.sub=x.boxes+" box"+(x.boxes>1?"es":"")+(x.n>1?" · "+x.n+" orders":"");});
+  var t=todayYmd();out.sort(function(a,b){var ra=a.date===t?0:a.date?1:2,rb=b.date===t?0:b.date?1:2;if(ra!==rb)return ra-rb;if(a.date!==b.date)return a.date<b.date?-1:1;return String(a.name).localeCompare(String(b.name));});
+  return out;}
+
 function render(){
   var cur=sorders.filter(function(o){return !supDone(o);}),past=sorders.filter(supDone);
   past.sort(function(a,b){return (b.supDeliveredAt||b.completedAt||0)-(a.supDeliveredAt||a.completedAt||0);});

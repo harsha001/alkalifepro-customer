@@ -191,7 +191,78 @@ public class MainActivity extends Activity {
         }
     }
 
+    private static String q(String v) {
+        if (v == null) v = "";
+        return "\"" + v.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", " ").replace("\r", " ").replace("<", "\\u003c") + "\"";
+    }
+
+    // Finds a pin's latitude/longitude in a Google Maps address or page (India only, to avoid false matches).
+    private static String[] findLatLng(String s) {
+        if (s == null) return null;
+        try { s = java.net.URLDecoder.decode(s.length() > 600000 ? s.substring(0, 600000) : s, "UTF-8"); } catch (Throwable t) { }
+        String[] pats = {
+            "!3d(-?\\d+\\.\\d+)!4d(-?\\d+\\.\\d+)",
+            "[?&](?:q|query|ll|destination|daddr|center|sll)=(-?\\d+\\.\\d+)\\s*,\\s*(-?\\d+\\.\\d+)",
+            "@(-?\\d+\\.\\d+),(-?\\d+\\.\\d+)",
+            "\\[null,null,(-?\\d+\\.\\d{4,}),(-?\\d+\\.\\d{4,})\\]"
+        };
+        for (String p : pats) {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile(p).matcher(s);
+            while (m.find()) {
+                try {
+                    double la = Double.parseDouble(m.group(1)), lo = Double.parseDouble(m.group(2));
+                    if (la > 6 && la < 37 && lo > 68 && lo < 98) return new String[]{m.group(1), m.group(2)};
+                } catch (Throwable t) { }
+            }
+        }
+        return null;
+    }
+
     public class Bridge {
+        // Follows a short Google Maps link (maps.app.goo.gl) to find the pin's coordinates.
+        // Answers in JS: window.__linkResolved(id, finalUrl, lat, lng) — lat/lng are "" when not found.
+        @JavascriptInterface
+        public void resolveLink(final String id, final String link) {
+            new Thread(new Runnable() {
+                public void run() {
+                    String url = link, lat = "", lng = "";
+                    try {
+                        for (int hop = 0; hop < 8; hop++) {
+                            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                            c.setInstanceFollowRedirects(false);
+                            c.setConnectTimeout(10000);
+                            c.setReadTimeout(10000);
+                            c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36");
+                            c.setRequestProperty("Accept-Language", "en-IN,en");
+                            int code = c.getResponseCode();
+                            String loc = c.getHeaderField("Location");
+                            if (code >= 300 && code < 400 && loc != null) {
+                                url = new java.net.URL(new java.net.URL(url), loc).toString();
+                                c.disconnect();
+                                String[] ll = findLatLng(url);
+                                if (ll != null) { lat = ll[0]; lng = ll[1]; break; }
+                                continue;
+                            }
+                            String[] ll = findLatLng(url);
+                            if (ll == null && code == 200) {
+                                InputStream in = c.getInputStream();
+                                ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                                byte[] buf = new byte[8192]; int n;
+                                while ((n = in.read(buf)) > 0 && bo.size() < 600000) bo.write(buf, 0, n);
+                                in.close();
+                                ll = findLatLng(bo.toString("UTF-8"));
+                            }
+                            c.disconnect();
+                            if (ll != null) { lat = ll[0]; lng = ll[1]; }
+                            break;
+                        }
+                    } catch (Throwable t) { }
+                    final String js = "window.__linkResolved&&window.__linkResolved(" + q(id) + "," + q(url) + "," + q(lat) + "," + q(lng) + ")";
+                    runOnUiThread(new Runnable() { public void run() { try { web.evaluateJavascript(js, null); } catch (Throwable t) { } } });
+                }
+            }).start();
+        }
+
         @JavascriptInterface
         public void savePdf(final String html, final String jobName) {
             runOnUiThread(new Runnable() {
