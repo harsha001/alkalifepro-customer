@@ -270,7 +270,23 @@ function openStoredPdf(dataURL,filename){
 // ===== Delivery route (owner + supplier): tick customers -> best order from Karmanghat -> Google Maps =====
 var ROUTE_START={lat:17.3446,lng:78.5367,label:"Karmanghat, Hyderabad"};
 var ROUTE_PER_PART=10; // Google Maps takes the start + up to 10 stops in one link
-var geoCache={},geoOn=false,geoPend={},routeSel={},routeTried={};
+var geoCache={},geoOn=false,geoPend={},routeSel={},routeTried={},routeExtra={};
+// current orders plus any customer added by hand for this trip
+function routeAll(){var cur=routeSource(),have={};cur.forEach(function(s){have[s.key]=1;});
+  Object.keys(routeExtra).forEach(function(k){if(!have[k]){var x=routeExtra[k];cur.push({key:k,name:x.name,addr:x.addr,sub:"Added for this trip",date:"",extra:true});}});return cur;}
+function routeAddPick(){var have={};routeSource().forEach(function(s){have[s.key]=1;});
+  var pool=routeExtraPool().filter(function(x){return !have[x.key]&&!routeExtra[x.key];}).sort(function(a,b){return String(a.name).localeCompare(String(b.name));});
+  window._routeResult=true;
+  $("sheet").innerHTML='<h3>➕ Add a customer to this trip</h3><div style="font-size:13px;color:var(--mute)">Customers with a saved location and no current order.</div>'+
+    '<input id="raQ" placeholder="🔍 Search customer" oninput="routeAddFilter()" style="margin-top:10px">'+
+    '<div id="raList">'+(pool.length?pool.map(function(x){return '<div class="ra" data-n="'+esc(String(x.name).toLowerCase())+'" style="display:flex;align-items:center;gap:10px;padding:11px 4px;border-bottom:1px solid var(--line)">'+
+      '<div style="flex:1"><b>'+esc(x.name)+'</b><br><span style="font-size:12px">'+({ok:'<span style="color:#047857">📍 Map pin ready</span>',text:'📝 Address text',finding:'Map link',nopin:'Map link',failed:'Map link'}[stopState(x.addr)]||'')+'</span></div>'+
+      '<button class="sm b-green" style="flex:0 0 auto" onclick="routeAddOne(\''+x.key+'\')">➕ Add</button></div>';}).join(""):'<div class="empty">No other customers with a saved location.</div>')+'</div>'+
+    '<button class="cancel" onclick="window._routeResult=false;drawRoutePick()">← Back</button>';
+  $("sheet").scrollTop=0;window._routePool=pool;}
+function routeAddFilter(){var q=$("raQ").value.trim().toLowerCase();Array.prototype.forEach.call(document.querySelectorAll("#raList .ra"),function(e){e.style.display=(!q||e.getAttribute("data-n").indexOf(q)>=0)?"flex":"none";});}
+function routeAddOne(k){var x=(window._routePool||[]).filter(function(p){return p.key===k;})[0];if(!x)return;routeExtra[k]=x;routeSel[k]=true;resolveStop(x.addr);window._routeResult=false;drawRoutePick();}
+function routeRemoveExtra(k){delete routeExtra[k];delete routeSel[k];drawRoutePick();}
 function parseLL(s){s=String(s||"");try{s=decodeURIComponent(s);}catch(e){}
   var pats=[/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/,/[?&](?:q|query|ll|destination|daddr|center|sll)=(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/i,/@(-?\d+\.\d+),(-?\d+\.\d+)/,/^\s*(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)\s*$/];
   for(var i=0;i<pats.length;i++){var m=s.match(pats[i]);if(m){var a=+m[1],b=+m[2];if(a>6&&a<37&&b>68&&b<98)return {lat:a,lng:b};}}return null;}
@@ -316,15 +332,15 @@ function routeDayLbl(v){if(!v)return "";var p=v.split("-"),d=new Date(+p[0],+p[1
   return (v===t?"Today · ":v===tmv?"Tomorrow · ":"")+d.toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short"});}
 function routeOpenSheet(){$("scrim").classList.add("open");}
 function openRoute(){watchGeo();window._routeOpen=true;window._routeResult=false;
-  var stops=routeSource(),t=todayYmd(),any=false;
+  var stops=routeAll(),t=todayYmd(),any=false;
   stops.forEach(function(s){if(routeSel[s.key])any=true;resolveStop(s.addr);});
   if(!any)stops.forEach(function(s){if(s.date===t&&s.addr)routeSel[s.key]=true;});
   drawRoutePick();routeOpenSheet();$("sheet").scrollTop=0;}
 function closeRoute(){window._routeOpen=false;$("scrim").classList.remove("open");}
 function routeTick(k,on){if(on)routeSel[k]=true;else delete routeSel[k];routeCount();}
-function routeTickWhere(mode){var t=todayYmd();routeSel={};routeSource().forEach(function(s){if(!s.addr)return;if(mode==="all"||(mode==="today"&&s.date===t))routeSel[s.key]=true;});drawRoutePick();}
+function routeTickWhere(mode){var t=todayYmd();routeSel={};routeAll().forEach(function(s){if(!s.addr)return;if(mode==="all"||(mode==="today"&&s.date===t))routeSel[s.key]=true;});drawRoutePick();}
 function routeCount(){var n=Object.keys(routeSel).length,b=$("rtBtn");if(b){b.textContent=n?("📋 Show list for "+n+" customer"+(n>1?"s":"")):"📋 Show list";b.disabled=!n;}}
-function drawRoutePick(){if(!$("sheet"))return;var stops=routeSource(),t=todayYmd();
+function drawRoutePick(){if(!$("sheet"))return;var stops=routeAll(),t=todayYmd();
   var nToday=stops.filter(function(s){return s.date===t&&s.addr;}).length;
   var stTxt={ok:'<span style="color:#047857;font-weight:700">📍 Map pin ready</span>',finding:'<span style="color:#B45309;font-weight:700">⏳ Reading map link…</span>',
     nopin:'<span style="color:#C2410C;font-weight:700">⚠ Short map link — open the Delivery route once in the Android app to read it</span>',
@@ -334,6 +350,7 @@ function drawRoutePick(){if(!$("sheet"))return;var stops=routeSource(),t=todayYm
     return '<label style="display:flex;align-items:center;gap:12px;padding:11px 4px;border-bottom:1px solid var(--line);margin:0'+(dis?';opacity:.55':'')+'">'+
       '<input type="checkbox" '+(dis?'disabled ':'')+(routeSel[s.key]&&!dis?'checked ':'')+'onchange="routeTick(\''+s.key+'\',this.checked)" style="width:22px;height:22px;flex:0 0 auto">'+
       '<span style="flex:1"><b style="font-size:15px">'+esc(s.name)+'</b>'+(s.big?' <span class="pill" style="background:#F97316;color:#fff">250 ML</span>':'')+
+      (s.extra?' <span class="pill" style="background:#DCFCE7;color:#047857">➕ Added</span> <a href="javascript:void 0" onclick="event.preventDefault();routeRemoveExtra(\''+s.key+'\')" style="font-size:12px;color:var(--red);font-weight:800">✕ Remove</a>':'')+
       (s.sub?'<br><span style="font-size:12px;color:var(--mute)">'+esc(s.sub)+'</span>':'')+
       (s.date?'<br><span style="font-size:12px;font-weight:700;color:'+(s.date===t?'#047857':'#1D4ED8')+'">📅 '+routeDayLbl(s.date)+'</span>':'')+
       '<br><span style="font-size:12px">'+stTxt[st]+'</span>'+(st==="failed"?' <a href="javascript:void 0" onclick="event.preventDefault();geoRetry(\''+esc(s.addr).replace(/\'/g,"\\'")+'\')" style="font-size:12px;font-weight:800;color:#1D4ED8">🔄 Try again</a>':'')+'</span></label>';}).join("");
@@ -343,11 +360,12 @@ function drawRoutePick(){if(!$("sheet"))return;var stops=routeSource(),t=todayYm
         '<button class="sm b-green" onclick="routeTickWhere(\'today\')">Tick today\'s deliveries ('+nToday+')</button>'+
         '<button class="sm b-blue" onclick="routeTickWhere(\'all\')">Tick all</button>'+
         '<button class="sm b-out" onclick="routeTickWhere(\'none\')">Clear</button></div>'+rows+
+      '<button class="sm b-out" style="width:100%;margin-top:10px;padding:12px;border:2px dashed #047857;color:#047857" onclick="routeAddPick()">➕ Add another customer to this trip</button>'+
       '<button class="save" id="rtBtn" style="background:#1D4ED8" onclick="showRoute()">📋 Show list</button>'
-      :'<div class="empty">No current orders with a delivery location.</div>')+
+      :'<div class="empty">No current orders with a delivery location.</div><button class="sm b-out" style="width:100%;margin-top:6px;padding:12px;border:2px dashed #047857;color:#047857" onclick="routeAddPick()">➕ Add a customer to this trip</button>')+
     '<button class="cancel" onclick="closeRoute()">Close</button>';
   routeCount();}
-function showRoute(){var stops=routeSource().filter(function(s){return routeSel[s.key]&&s.addr;});if(!stops.length)return;
+function showRoute(){var stops=routeAll().filter(function(s){return routeSel[s.key]&&s.addr;});if(!stops.length)return;
   var pins=[],texts=[],skipped=[];
   stops.forEach(function(s){var ll=stopLL(s.addr);if(ll)pins.push({s:s,ll:ll});else if(!isLink(s.addr))texts.push({s:s,text:s.addr});else skipped.push(s);});
   pins.forEach(function(x){x.d0=kmBetween(ROUTE_START,x.ll);});
@@ -384,6 +402,8 @@ function showBanner(t){var b=$("banner");b.textContent=t;b.classList.add("show")
 var supTab="cur";
 function setSupTab(t){supTab=t;render();window.scrollTo(0,0);}
 function supDone(o){return !!(o.supDelivered||o.completed);}
+function routeExtraPool(){var by={};sorders.slice().sort(function(a,b){return (a.sentAt||0)-(b.sentAt||0);}).forEach(function(o){var a=String(o.address||"").trim();if(a&&o.company)by[coKey(o.company)]={key:coKey(o.company),name:o.company,addr:a};});
+  return Object.keys(by).map(function(k){return by[k];});}
 function routeSource(){var by={},out=[];
   sorders.filter(function(o){return !supDone(o);}).forEach(function(o){var k=coKey(o.company),addr=String(o.address||"").trim();
     var x=by[k];if(!x){x=by[k]={key:k,name:o.company,addr:addr,boxes:0,big:false,date:"",n:0};out.push(x);}
