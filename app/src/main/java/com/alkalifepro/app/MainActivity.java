@@ -191,6 +191,68 @@ public class MainActivity extends Activity {
         }
     }
 
+    static final String DESKTOP_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
+
+    private void deliverGeo(String id, String url, String lat, String lng) {
+        final String js = "window.__linkResolved&&window.__linkResolved(" + q(id) + "," + q(url) + "," + q(lat) + "," + q(lng) + ")";
+        runOnUiThread(new Runnable() { public void run() { try { web.evaluateJavascript(js, null); } catch (Throwable t) { } } });
+    }
+
+    // One hidden browser at a time loads a map link; Google Maps puts the pin's @lat,lng into the address once loaded.
+    private final java.util.ArrayDeque<String[]> geoQueue = new java.util.ArrayDeque<>();
+    private boolean geoBusy = false;
+
+    private void queueWebResolve(String id, String url, String original) {
+        geoQueue.add(new String[]{id, url, original});
+        pumpGeo();
+    }
+
+    private void pumpGeo() {
+        if (geoBusy) return;
+        final String[] job = geoQueue.poll();
+        if (job == null) return;
+        geoBusy = true;
+        final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+        final long start = android.os.SystemClock.uptimeMillis();
+        final WebView g;
+        try {
+            g = new WebView(this);
+            WebSettings gs = g.getSettings();
+            gs.setJavaScriptEnabled(true);
+            gs.setDomStorageEnabled(true);
+            gs.setUserAgentString(DESKTOP_UA);
+            g.setWebViewClient(new WebViewClient() {
+                @Override
+                public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                    String u = r.getUrl().toString();
+                    return !(u.startsWith("http://") || u.startsWith("https://")); // never jump to another app
+                }
+            });
+            android.view.ViewGroup root = (android.view.ViewGroup) web.getParent();
+            root.addView(g, 0, new android.view.ViewGroup.LayoutParams(800, 800)); // behind the app, never visible
+            g.loadUrl(job[1]);
+        } catch (Throwable t) {
+            geoBusy = false;
+            deliverGeo(job[0], job[1], "", "");
+            pumpGeo();
+            return;
+        }
+        h.postDelayed(new Runnable() {
+            public void run() {
+                String u = null;
+                try { u = g.getUrl(); } catch (Throwable t) { }
+                String[] ll = findLatLng(u);
+                long waited = android.os.SystemClock.uptimeMillis() - start;
+                if (ll == null && waited < 25000) { h.postDelayed(this, 800); return; }
+                try { ((android.view.ViewGroup) g.getParent()).removeView(g); } catch (Throwable t) { }
+                try { g.stopLoading(); g.destroy(); } catch (Throwable t) { }
+                geoBusy = false;
+                deliverGeo(job[0], u == null ? job[1] : u, ll == null ? "" : ll[0], ll == null ? "" : ll[1]);
+                pumpGeo();
+            }
+        }, 1500);
+    }
+
     private static String q(String v) {
         if (v == null) v = "";
         return "\"" + v.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", " ").replace("\r", " ").replace("<", "\\u003c") + "\"";
@@ -232,7 +294,7 @@ public class MainActivity extends Activity {
                             c.setInstanceFollowRedirects(false);
                             c.setConnectTimeout(10000);
                             c.setReadTimeout(10000);
-                            c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36");
+                            c.setRequestProperty("User-Agent", DESKTOP_UA);
                             c.setRequestProperty("Accept-Language", "en-IN,en");
                             int code = c.getResponseCode();
                             String loc = c.getHeaderField("Location");
@@ -257,8 +319,13 @@ public class MainActivity extends Activity {
                             break;
                         }
                     } catch (Throwable t) { }
-                    final String js = "window.__linkResolved&&window.__linkResolved(" + q(id) + "," + q(url) + "," + q(lat) + "," + q(lng) + ")";
-                    runOnUiThread(new Runnable() { public void run() { try { web.evaluateJavascript(js, null); } catch (Throwable t) { } } });
+                    if (lat.length() == 0) {
+                        // Not in the address or page: open it like a browser and wait for Google Maps to show the pin.
+                        final String startUrl = (url != null && url.startsWith("http")) ? url : link;
+                        runOnUiThread(new Runnable() { public void run() { queueWebResolve(id, startUrl, link); } });
+                        return;
+                    }
+                    deliverGeo(id, url, lat, lng);
                 }
             }).start();
         }

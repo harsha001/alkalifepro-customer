@@ -285,14 +285,17 @@ function stopLL(addr){var a=String(addr||"").trim();if(!a)return null;var ll=par
 function stopState(addr){var a=String(addr||"").trim();if(!a)return "none";if(stopLL(a))return "ok";
   if(!isLink(a))return "text";var g=geoCache[geoKey(a)];
   if(geoPend[geoKey(a)])return "finding";
-  if(g&&g.failed)return "nopin";
-  return (window.AndroidApp&&AndroidApp.resolveLink)?"finding":"nopin";}
-function resolveStop(addr){var a=String(addr||"").trim();if(!isLink(a)||stopLL(a))return;var k=geoKey(a);
+  var android=!!(window.AndroidApp&&AndroidApp.resolveLink);
+  if(g&&g.failed&&(g.v>=2||!android))return android?"failed":"nopin";
+  return android?"finding":"nopin";}
+function geoRetry(a){var k=geoKey(a);delete routeTried[k];if(geoCache[k])geoCache[k].v=0;resolveStop(a,true);drawRoutePick();}
+function resolveStop(addr,force){var a=String(addr||"").trim();if(!isLink(a)||stopLL(a))return;var k=geoKey(a),g=geoCache[k];
   if(geoPend[k]||routeTried[k]||!(window.AndroidApp&&AndroidApp.resolveLink))return;
+  if(!force&&g&&g.failed&&g.v>=2)return; // already tried with the new reader
   geoPend[k]=a;routeTried[k]=1;try{AndroidApp.resolveLink(k,a);}catch(e){delete geoPend[k];}}
 window.__linkResolved=function(k,url,lat,lng){var a=geoPend[k];delete geoPend[k];if(!a)return;
   var ll=(lat&&lng)?{lat:+lat,lng:+lng}:parseLL(url);
-  var doc=ll?{link:a,lat:ll.lat,lng:ll.lng,finalUrl:String(url||"").slice(0,500),at:Date.now()}:{link:a,failed:true,finalUrl:String(url||"").slice(0,500),at:Date.now()};
+  var doc=ll?{link:a,lat:ll.lat,lng:ll.lng,finalUrl:String(url||"").slice(0,500),at:Date.now(),v:2}:{link:a,failed:true,finalUrl:String(url||"").slice(0,500),at:Date.now(),v:2};
   geoCache[k]=doc;db.collection("geoCache").doc(k).set(doc).catch(function(){});
   if(window._routeOpen&&!window._routeResult)drawRoutePick();};
 function kmBetween(a,b){var R=6371,t=Math.PI/180,dl=(b.lat-a.lat)*t,dn=(b.lng-a.lng)*t;
@@ -326,7 +329,8 @@ function routeCount(){var n=Object.keys(routeSel).length,b=$("rtBtn");if(b){b.te
 function drawRoutePick(){if(!$("sheet"))return;var stops=routeSource(),t=todayYmd();
   var nToday=stops.filter(function(s){return s.date===t&&s.addr;}).length;
   var stTxt={ok:'<span style="color:#047857;font-weight:700">📍 Map pin ready</span>',finding:'<span style="color:#B45309;font-weight:700">⏳ Reading map link…</span>',
-    nopin:'<span style="color:#C2410C;font-weight:700">⚠ Short map link — open this app on Android once to read it</span>',
+    nopin:'<span style="color:#C2410C;font-weight:700">⚠ Short map link — open the Delivery route once in the Android app to read it</span>',
+    failed:'<span style="color:#C2410C;font-weight:700">⚠ Couldn\'t find the pin in this map link</span>',
     text:'<span style="color:#B45309;font-weight:700">📝 Address text (no exact pin)</span>',none:'<span style="color:var(--red);font-weight:700">No location saved</span>'};
   var rows=stops.map(function(s){var st=stopState(s.addr),dis=!s.addr;
     return '<label style="display:flex;align-items:center;gap:12px;padding:11px 4px;border-bottom:1px solid var(--line);margin:0'+(dis?';opacity:.55':'')+'">'+
@@ -334,7 +338,7 @@ function drawRoutePick(){if(!$("sheet"))return;var stops=routeSource(),t=todayYm
       '<span style="flex:1"><b style="font-size:15px">'+esc(s.name)+'</b>'+(s.big?' <span class="pill" style="background:#F97316;color:#fff">250 ML</span>':'')+
       (s.sub?'<br><span style="font-size:12px;color:var(--mute)">'+esc(s.sub)+'</span>':'')+
       (s.date?'<br><span style="font-size:12px;font-weight:700;color:'+(s.date===t?'#047857':'#1D4ED8')+'">📅 '+routeDayLbl(s.date)+'</span>':'')+
-      '<br><span style="font-size:12px">'+stTxt[st]+'</span></span></label>';}).join("");
+      '<br><span style="font-size:12px">'+stTxt[st]+'</span>'+(st==="failed"?' <a href="javascript:void 0" onclick="event.preventDefault();geoRetry(\''+esc(s.addr).replace(/\'/g,"\\'")+'\')" style="font-size:12px;font-weight:800;color:#1D4ED8">🔄 Try again</a>':'')+'</span></label>';}).join("");
   $("sheet").innerHTML='<h3>🗺️ Delivery route</h3><div style="font-size:13px;color:var(--mute)">Start: <b style="color:var(--text)">📍 Karmanghat, Hyderabad</b>. Tick the customers for this trip — the app puts them in the shortest order and opens Google Maps.</div>'+
     (stops.length?
       '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 2px">'+
