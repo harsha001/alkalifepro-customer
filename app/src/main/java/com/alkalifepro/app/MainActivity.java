@@ -214,6 +214,7 @@ public class MainActivity extends Activity {
         geoBusy = true;
         final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
         final long start = android.os.SystemClock.uptimeMillis();
+        final String[][] pageLL = new String[1][];
         final WebView g;
         try {
             g = new WebView(this);
@@ -242,8 +243,29 @@ public class MainActivity extends Activity {
                 String u = null;
                 try { u = g.getUrl(); } catch (Throwable t) { }
                 String[] ll = findLatLng(u);
+                if (ll == null && pageLL[0] != null) ll = pageLL[0];
                 long waited = android.os.SystemClock.uptimeMillis() - start;
-                if (ll == null && waited < 25000) { h.postDelayed(this, 800); return; }
+                if (ll == null && waited > 4000) {
+                    try {
+                        g.evaluateJavascript("(function(){try{var a=window.APP_INITIALIZATION_STATE;if(a&&a[0]&&a[0][0])return a[0][0].join(',');}catch(e){}"
+                            + "try{var m=document.querySelector('meta[property=\"og:image\"],meta[itemprop=\"image\"]');if(m)return 'IMG '+m.content;}catch(e){}return '';})()",
+                            new ValueCallback<String>() {
+                                public void onReceiveValue(String v) {
+                                    if (v == null) return;
+                                    v = v.replace("\"", "");
+                                    if (v.startsWith("IMG ")) { String[] r = findLatLng(v); if (r != null) pageLL[0] = r; return; }
+                                    String[] p = v.split(",");
+                                    if (p.length >= 3) {
+                                        try {
+                                            double lo = Double.parseDouble(p[1]), la = Double.parseDouble(p[2]);
+                                            if (inIndia(la, lo)) pageLL[0] = new String[]{p[2], p[1]};
+                                        } catch (Throwable t) { }
+                                    }
+                                }
+                            });
+                    } catch (Throwable t) { }
+                }
+                if (ll == null && waited < 35000) { h.postDelayed(this, 900); return; }
                 try { ((android.view.ViewGroup) g.getParent()).removeView(g); } catch (Throwable t) { }
                 try { g.stopLoading(); g.destroy(); } catch (Throwable t) { }
                 geoBusy = false;
@@ -259,12 +281,15 @@ public class MainActivity extends Activity {
     }
 
     // Finds a pin's latitude/longitude in a Google Maps address or page (India only, to avoid false matches).
+    private static boolean inIndia(double la, double lo) { return la > 6 && la < 37 && lo > 68 && lo < 98; }
+
     private static String[] findLatLng(String s) {
         if (s == null) return null;
-        try { s = java.net.URLDecoder.decode(s.length() > 600000 ? s.substring(0, 600000) : s, "UTF-8"); } catch (Throwable t) { }
+        if (s.length() > 800000) s = s.substring(0, 800000);
+        s = s.replace("%2C", ",").replace("%2c", ",").replace("%40", "@").replace("%21", "!").replace("\\u0026", "&").replace("&amp;", "&");
         String[] pats = {
             "!3d(-?\\d+\\.\\d+)!4d(-?\\d+\\.\\d+)",
-            "[?&](?:q|query|ll|destination|daddr|center|sll)=(-?\\d+\\.\\d+)\\s*,\\s*(-?\\d+\\.\\d+)",
+            "[?&](?:q|query|ll|destination|daddr|center|sll|markers)=(?:[^&\\d-]{0,20})?(-?\\d+\\.\\d+)\\s*,\\s*(-?\\d+\\.\\d+)",
             "@(-?\\d+\\.\\d+),(-?\\d+\\.\\d+)",
             "\\[null,null,(-?\\d+\\.\\d{4,}),(-?\\d+\\.\\d{4,})\\]"
         };
@@ -273,9 +298,17 @@ public class MainActivity extends Activity {
             while (m.find()) {
                 try {
                     double la = Double.parseDouble(m.group(1)), lo = Double.parseDouble(m.group(2));
-                    if (la > 6 && la < 37 && lo > 68 && lo < 98) return new String[]{m.group(1), m.group(2)};
+                    if (inIndia(la, lo)) return new String[]{m.group(1), m.group(2)};
                 } catch (Throwable t) { }
             }
+        }
+        // Google Maps page: APP_INITIALIZATION_STATE=[[[distance,lng,lat]  (note: longitude first)
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("APP_INITIALIZATION_STATE=\\[\\[\\[(-?\\d+\\.?\\d*),(-?\\d+\\.\\d+),(-?\\d+\\.\\d+)\\]").matcher(s);
+        if (m.find()) {
+            try {
+                double lo = Double.parseDouble(m.group(2)), la = Double.parseDouble(m.group(3));
+                if (inIndia(la, lo)) return new String[]{m.group(3), m.group(2)};
+            } catch (Throwable t) { }
         }
         return null;
     }

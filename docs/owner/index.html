@@ -327,6 +327,11 @@ function parseLL(s){s=String(s||"");try{s=decodeURIComponent(s);}catch(e){}
 function geoKey(l){var h=5381;for(var i=0;i<l.length;i++){h=(((h<<5)+h)+l.charCodeAt(i))>>>0;}return "g"+h.toString(16)+"_"+l.length;}
 function watchGeo(){watchStart();if(geoOn)return;geoOn=true;
   db.collection("geoCache").onSnapshot(function(s){s.docs.forEach(function(d){geoCache[d.id]=d.data();});if(window._routeOpen&&!window._routeResult)drawRoutePick();},function(){});}
+// the place name / address inside a Google Maps address, used when no exact pin is found
+function placeText(u){u=String(u||"");var m=u.match(/\/maps\/place\/([^\/@?]+)/)||u.match(/[?&](?:q|query)=([^&#]+)/);if(!m)return "";
+  var t="";try{t=decodeURIComponent(m[1].replace(/\+/g," "));}catch(e){t=m[1].replace(/\+/g," ");}t=t.trim();
+  if(!t||/^-?\d+\.\d+\s*,\s*-?\d+\.\d+$/.test(t))return "";if(!/hyderabad|telangana|secunderabad/i.test(t))t+=", Hyderabad";return t;}
+function stopText(addr){var g=geoCache[geoKey(String(addr||"").trim())];return (g&&g.text)?g.text:"";}
 function isLink(a){return /^https?:\/\//i.test(String(a||"").trim());}
 function stopLL(addr){var a=String(addr||"").trim();if(!a)return null;var ll=parseLL(a);if(ll)return ll;
   var g=geoCache[geoKey(a)];if(g&&g.lat)return {lat:+g.lat,lng:+g.lng};return null;}
@@ -334,18 +339,19 @@ function stopState(addr){var a=String(addr||"").trim();if(!a)return "none";if(st
   if(!isLink(a))return "text";var g=geoCache[geoKey(a)];
   if(geoPend[geoKey(a)])return "finding";
   var android=!!(window.AndroidApp&&AndroidApp.resolveLink);
-  if(g&&g.failed&&(g.v>=2||!android))return android?"failed":"nopin";
+  if(g&&g.failed&&g.text)return "linktext";
+  if(g&&g.failed&&(g.v>=3||!android))return android?"failed":"nopin";
   return android?"finding":"nopin";}
 function geoRetry(a){var k=geoKey(a);delete routeTried[k];if(geoCache[k])geoCache[k].v=0;resolveStop(a,true);drawRoutePick();}
 function resolveStop(addr,force){var a=String(addr||"").trim();if(!isLink(a)||stopLL(a))return;var k=geoKey(a),g=geoCache[k];
   if(geoPend[k]||routeTried[k]||!(window.AndroidApp&&AndroidApp.resolveLink))return;
-  if(!force&&g&&g.failed&&g.v>=2)return; // already tried with the new reader
+  if(!force&&g&&g.failed&&g.v>=3)return; // already tried with the newest reader
   geoPend[k]=a;routeTried[k]=1;try{AndroidApp.resolveLink(k,a);}catch(e){delete geoPend[k];}}
 window.__linkResolved=function(k,url,lat,lng){var a=geoPend[k];delete geoPend[k];if(!a)return;
   if(a==="__start__"){if(k!==window._startPend||!$("stRes"))return;var sl=(lat&&lng)?{lat:+lat,lng:+lng}:parseLL(url);
     if(sl)showStart(sl,$("stLink").value.trim());else $("stRes").innerHTML='<span style="color:var(--red)">Couldn\'t find a pin in that link. In Google Maps, long-press the exact spot, then Share → Copy link, and paste that.</span>';return;}
   var ll=(lat&&lng)?{lat:+lat,lng:+lng}:parseLL(url);
-  var doc=ll?{link:a,lat:ll.lat,lng:ll.lng,finalUrl:String(url||"").slice(0,500),at:Date.now(),v:2}:{link:a,failed:true,finalUrl:String(url||"").slice(0,500),at:Date.now(),v:2};
+  var doc=ll?{link:a,lat:ll.lat,lng:ll.lng,finalUrl:String(url||"").slice(0,500),at:Date.now(),v:3}:{link:a,failed:true,text:placeText(url),finalUrl:String(url||"").slice(0,500),at:Date.now(),v:3};
   geoCache[k]=doc;db.collection("geoCache").doc(k).set(doc).catch(function(){});
   if(window._routeOpen&&!window._routeResult)drawRoutePick();};
 function kmBetween(a,b){var R=6371,t=Math.PI/180,dl=(b.lat-a.lat)*t,dn=(b.lng-a.lng)*t;
@@ -381,6 +387,7 @@ function drawRoutePick(){if(!$("sheet"))return;var stops=routeAll(),t=todayYmd()
   var stTxt={ok:'<span style="color:#047857;font-weight:700">📍 Map pin ready</span>',finding:'<span style="color:#B45309;font-weight:700">⏳ Reading map link…</span>',
     nopin:'<span style="color:#C2410C;font-weight:700">⚠ Short map link — open the Delivery route once in the Android app to read it</span>',
     failed:'<span style="color:#C2410C;font-weight:700">⚠ Couldn\'t find the pin in this map link</span>',
+    linktext:'<span style="color:#B45309;font-weight:700">📝 Address from map link (no exact pin) — included, placed last</span>',
     text:'<span style="color:#B45309;font-weight:700">📝 Address text (no exact pin)</span>',none:'<span style="color:var(--red);font-weight:700">No location saved</span>'};
   var rows=stops.map(function(s){var st=stopState(s.addr),dis=!s.addr;
     return '<label style="display:flex;align-items:center;gap:12px;padding:11px 4px;border-bottom:1px solid var(--line);margin:0'+(dis?';opacity:.55':'')+'">'+
@@ -389,7 +396,7 @@ function drawRoutePick(){if(!$("sheet"))return;var stops=routeAll(),t=todayYmd()
       (s.extra?' <span class="pill" style="background:#DCFCE7;color:#047857">➕ Added</span> <a href="javascript:void 0" onclick="event.preventDefault();routeRemoveExtra(\''+s.key+'\')" style="font-size:12px;color:var(--red);font-weight:800">✕ Remove</a>':'')+
       (s.sub?'<br><span style="font-size:12px;color:var(--mute)">'+esc(s.sub)+'</span>':'')+
       (s.date?'<br><span style="font-size:12px;font-weight:700;color:'+(s.date===t?'#047857':'#1D4ED8')+'">📅 '+routeDayLbl(s.date)+'</span>':'')+
-      '<br><span style="font-size:12px">'+stTxt[st]+'</span>'+(st==="failed"?' <a href="javascript:void 0" onclick="event.preventDefault();geoRetry(\''+esc(s.addr).replace(/\'/g,"\\'")+'\')" style="font-size:12px;font-weight:800;color:#1D4ED8">🔄 Try again</a>':'')+'</span></label>';}).join("");
+      '<br><span style="font-size:12px">'+stTxt[st]+'</span>'+((st==="failed"||st==="linktext")?' <a href="javascript:void 0" onclick="event.preventDefault();geoRetry(\''+esc(s.addr).replace(/\'/g,"\\'")+'\')" style="font-size:12px;font-weight:800;color:#1D4ED8">🔄 Try again</a>':'')+'</span></label>';}).join("");
   $("sheet").innerHTML='<h3>🗺️ Delivery route</h3><div style="font-size:13px;color:var(--mute)">Start: <b style="color:var(--text)">🏁 '+startName()+'</b> <a href="'+startLink()+'" style="font-size:12px">📍</a>'+(window.ROUTE_CAN_EDIT?' <a href="javascript:void 0" onclick="event.preventDefault();editStart()" style="font-size:12px;font-weight:800">✏️ Change</a>':'')+
     '<br>Tick the customers for this trip — the app puts them in order and opens Google Maps.</div>'+
     (stops.length?
@@ -404,7 +411,7 @@ function drawRoutePick(){if(!$("sheet"))return;var stops=routeAll(),t=todayYmd()
   routeCount();}
 function showRoute(){var stops=routeAll().filter(function(s){return routeSel[s.key]&&s.addr;});if(!stops.length)return;
   var pins=[],texts=[],skipped=[];
-  stops.forEach(function(s){var ll=stopLL(s.addr);if(ll)pins.push({s:s,ll:ll});else if(!isLink(s.addr))texts.push({s:s,text:s.addr});else skipped.push(s);});
+  stops.forEach(function(s){var ll=stopLL(s.addr),lt=stopText(s.addr);if(ll)pins.push({s:s,ll:ll});else if(!isLink(s.addr))texts.push({s:s,text:s.addr});else if(lt)texts.push({s:s,text:lt});else skipped.push(s);});
   pins.forEach(function(x){x.d0=kmBetween(ROUTE_START,x.ll);});
   var mode=window._routeMode||"near",r;
   if(mode==="near"){var np=pins.slice().sort(function(a,b){return a.d0-b.d0;}),c=ROUTE_START,km=0;np.forEach(function(x){km+=kmBetween(c,x.ll);c=x.ll;});r={path:np,km:km};}
