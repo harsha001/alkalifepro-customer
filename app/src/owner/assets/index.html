@@ -1177,13 +1177,18 @@ function openInvoice(id){
     '<button class="cancel" onclick="closeSheet()">Close</button>';
   $("sheet").innerHTML=h;$("scrim").classList.add("open");calcInv(o.boxes);
 }
+// Invoice numbers run in order: INV-36, INV-37, ... (shared counter in counters/invoice)
+var INV_START=36,invNext=INV_START,invRef=db.collection("counters").doc("invoice");
+invRef.onSnapshot(function(d){var n=d.exists&&+(d.data()||{}).next;invNext=n&&n>=INV_START?n:INV_START;},function(){});
+function takeInvNo(){return db.runTransaction(function(tx){return tx.get(invRef).then(function(d){
+  var n=d.exists&&+(d.data()||{}).next;n=n&&n>=INV_START?n:INV_START;tx.set(invRef,{next:n+1,updatedAt:Date.now()});return n;});});}
 function buildInv(id){
   var o=null;for(var i=0;i<orders.length;i++){if(orders[i].id===id){o=orders[i];break;}}if(!o)return null;
   var t=calcInv(o.boxes);if(!(+($("iTotal").value||0))){alert("Please enter the total amount.");return null;}
   var m={};for(var k in o)m[k]=o[k];
   m.invCompany=$("iName").value.trim();m.invAddr=$("iAddr").value.trim();m.invGstin=$("iGst").value.trim();
   m.invRate=t.boxPrice;m.invBase=t.base;m.invGst=t.gst;m.invTotal=t.grand;m.invGstPct=t.pct;
-  m.invItem=productOf(o);m.invNo="INV-"+String(id).slice(-5).toUpperCase();m.invDate=new Date().toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"});return m;
+  m.invItem=productOf(o);m.invNo=(o.invoiceSent&&o.invNo)?o.invNo:("INV-"+invNext);m._newNo=!(o.invoiceSent&&o.invNo);m.invDate=new Date().toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"});return m;
 }
 function previewInvoice(id){
   var m=buildInv(id);if(!m)return;window._pend=m;
@@ -1196,6 +1201,8 @@ function previewInvoice(id){
 function confirmSend(id){
   var m=window._pend;if(!m){alert("Please preview again.");return;}
   db.collection("customers").doc(phoneKey(m.phone)).set({company:m.invCompany,phone:m.phone,addr:m.invAddr,gstin:m.invGstin,rate:m.invRate,gstPct:m.invGstPct,updatedAt:Date.now()}).catch(function(){});
+  if(m._newNo&&!m._numbered){var b=document.querySelector('#sheet .save');if(b){b.disabled=true;b.textContent="Sending…";}
+    takeInvNo().then(function(n){m.invNo="INV-"+n;m._numbered=true;confirmSend(id);}).catch(function(){if(b){b.disabled=false;b.textContent="Send invoice to customer";}alert("Could not get the invoice number. Check internet and try again.");});return;}
   db.collection("orders").doc(id).update({invoiceSent:true,invNo:m.invNo,invDate:m.invDate,invCompany:m.invCompany,invAddr:m.invAddr,invGstin:m.invGstin,invRate:m.invRate,invBase:m.invBase,invGst:m.invGst,invTotal:m.invTotal,invGstPct:m.invGstPct,invItem:m.invItem||PROD200,invoiceSentAt:Date.now()})
     .then(function(){var oo=findOrder(id);if(oo&&oo.byOwner){setTimeout(function(){openWa(id,"invoice");},700);}else closeSheet();}).catch(function(){alert("Could not send. Check internet.");});
 }

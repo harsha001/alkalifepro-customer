@@ -8,7 +8,7 @@ service cloud.firestore {
         'orders', 'supplierOrders', 'announcements',
         'customers', 'customerList', 'leads', 'phoneLinks',
         'callDefaults', 'addrDefaults', 'contactDefaults', 'reminderDays',
-        'prices', 'stickerDefaults', 'trash', 'billGroups', 'geoCache'
+        'prices', 'stickerDefaults', 'trash', 'billGroups', 'geoCache', 'counters'
       ];
     }
   }
