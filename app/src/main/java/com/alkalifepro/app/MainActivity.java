@@ -296,6 +296,49 @@ public class MainActivity extends Activity {
             try { getSharedPreferences("alk_notify", MODE_PRIVATE).edit().putString("myId", phone == null ? "" : phone).apply(); } catch (Exception ignored) {}
         }
 
+        // Any file (e.g. the GST Excel sheet): write it, then share with the normal share sheet.
+        @JavascriptInterface
+        public void shareFile(final String base64, final String filename, final String mime, final String caption) {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    try {
+                        java.io.File out = writeFile(base64, filename);
+                        Uri uri = fileUri(out);
+                        Intent send = new Intent(Intent.ACTION_SEND);
+                        send.setType(mime == null || mime.isEmpty() ? "application/octet-stream" : mime);
+                        send.putExtra(Intent.EXTRA_STREAM, uri);
+                        if (caption != null && !caption.isEmpty()) send.putExtra(Intent.EXTRA_TEXT, caption);
+                        send.setClipData(android.content.ClipData.newRawUri("file", uri));
+                        send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                        Intent chooser = Intent.createChooser(send, "Share " + out.getName());
+                        chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                        startActivity(chooser);
+                    } catch (Throwable t) { toast("Could not share the file."); }
+                }
+            });
+        }
+
+        // Open a file in an app that can show it (Excel, Google Sheets, WPS...); share sheet if none.
+        @JavascriptInterface
+        public void openFile(final String base64, final String filename, final String mime) {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    java.io.File out;
+                    try { out = writeFile(base64, filename); } catch (Throwable t) { toast("Could not save the file."); return; }
+                    Uri uri = fileUri(out);
+                    try {
+                        Intent i = new Intent(Intent.ACTION_VIEW);
+                        i.setDataAndType(uri, mime);
+                        i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        startActivity(i);
+                    } catch (android.content.ActivityNotFoundException e) {
+                        toast("No app to open Excel files — choose where to send it.");
+                        shareFile(base64, filename, mime, "");
+                    } catch (Throwable t) { toast("Could not open the file."); }
+                }
+            });
+        }
+
         // Share a PDF we already have (e.g. the sticker) to WhatsApp, falling back to the share sheet.
         @JavascriptInterface
         public void sharePdfFile(final String base64, final String filename, final String caption) {
@@ -409,6 +452,24 @@ public class MainActivity extends Activity {
     }
 
     private String shareJid = null;
+
+    private java.io.File writeFile(String base64, String filename) throws java.io.IOException {
+        byte[] bytes = android.util.Base64.decode(base64, android.util.Base64.DEFAULT);
+        java.io.File dir = new java.io.File(getExternalFilesDir(null), "invoices");
+        if (!dir.exists()) dir.mkdirs();
+        String fn = (filename == null || filename.isEmpty()) ? "file.bin" : filename.replaceAll("[^A-Za-z0-9._-]", "_");
+        java.io.File out = new java.io.File(dir, fn);
+        java.io.FileOutputStream fos = new java.io.FileOutputStream(out);
+        fos.write(bytes);
+        fos.close();
+        return out;
+    }
+
+    private Uri fileUri(java.io.File f) {
+        return (Build.VERSION.SDK_INT >= 24)
+            ? androidx.core.content.FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".fileprovider", f)
+            : Uri.fromFile(f);
+    }
 
     private void sendPdf(java.io.File f, String caption) {
         try {

@@ -41,6 +41,10 @@ android {
             dimension "role"
             applicationId "com.alkalifepro.supplier"
         }
+        gst {
+            dimension "role"
+            applicationId "com.alkalifepro.gst"
+        }
     }
 
     buildTypes {

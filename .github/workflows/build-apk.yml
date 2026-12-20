@@ -22,7 +22,7 @@ jobs:
         env:
           KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
         run: printf '%s' "$KS_B64" | base64 -d > "$RUNNER_TEMP/alkalife.jks" 2>/dev/null || true
-      - name: Build release APKs (customer + owner + supplier)
+      - name: Build release APKs (customer + owner + supplier + gst)
         env:
           KEYSTORE_FILE: ${{ runner.temp }}/alkalife.jks
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -36,6 +36,7 @@ jobs:
           cp app/build/outputs/apk/customer/release/app-customer-release.apk out/ALKALIFE-PRO-customer.apk
           cp app/build/outputs/apk/owner/release/app-owner-release.apk out/ALKALIFE-PRO-owner.apk
           cp app/build/outputs/apk/supplier/release/app-supplier-release.apk out/ALKALIFE-PRO-supplier.apk
+          cp app/build/outputs/apk/gst/release/app-gst-release.apk out/ALKALIFE-PRO-gst.apk
       - name: Work out which apps really changed (versions.json)
         env:
           RUN: ${{ github.run_number }}
@@ -58,7 +59,7 @@ jobs:
                   h.update(str(f).encode()); h.update(b"\0"); h.update(f.read_bytes()); h.update(b"\0")
               return h.hexdigest()
           out = {}
-          for fl in ("customer", "owner", "supplier"):
+          for fl in ("customer", "owner", "supplier", "gst"):
               f = fp(fl)
               old = prev.get(fl) or {}
               same = old.get("fp") == f and int(old.get("version", 0)) > 0

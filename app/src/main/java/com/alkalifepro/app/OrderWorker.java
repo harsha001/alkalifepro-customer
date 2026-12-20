@@ -57,6 +57,8 @@ public class OrderWorker extends Worker {
                 scan("orders", "createdAt", "New order", 1);
                 scan("orders", "claimedAt", "Payment reported", 2);
                 scan("supplierOrders", "acceptedAt", "Supplier accepted", 3);
+            } else if ("gst".equals(flavor)) {
+                scan("orders", "completedAt", "Invoice added to GST", 12);
             } else if ("supplier".equals(flavor)) {
                 scan("supplierOrders", "sentAt", "New order from ALKALIFE PRO", 4);
                 scan("supplierOrders", "addrAt", "Delivery location updated", 8);
@@ -180,6 +182,7 @@ public class OrderWorker extends Worker {
             case 8: return co + " — new delivery location. Tap Open in Maps.";
             case 9: return co + " — sticker PDF is ready to view.";
             case 10: return (str(f, "product").contains("250") ? "250 ML ORDER — " : "") + co + " — now " + boxes + " box" + (boxes == 1 ? "" : "es") + ". Please check the order.";
+            case 12: return co + " — completed order. Its invoice is now in Alkalife GST.";
             case 11: return "Your order is now " + boxes + " box" + (boxes == 1 ? "" : "es") + ". Open the app to see the details.";
             case 7: {
                 String dd = str(f, "deliverDate");
