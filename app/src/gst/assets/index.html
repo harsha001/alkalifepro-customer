@@ -317,16 +317,22 @@ function drawMonth(){var k=curMonth,rows=monthRows(k),s=sums(rows);
       '<div class="row" style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap">'+
         '<button class="sm b-blue" onclick="viewInv(\''+o.id+'\')">📄 Invoice</button>'+
         '<button class="sm b-out" onclick="shareInv(\''+o.id+'\')">📤 Share</button>'+
-        '<button class="sm b-out" onclick="editGstin(\''+o.id+'\')">✏️ GST No.</button>'+
-        '<button class="sm b-out" onclick="editIgst(\''+o.id+'\')">'+(r.igst?'✏️ IGST':'+ IGST')+'</button></div></div>';}).join("");
+        '<button class="sm b-out" onclick="editInv(\''+o.id+'\')">✏️ Edit</button>'+
+        '<button class="sm b-out" style="color:var(--red)" onclick="deleteInv(\''+o.id+'\')">🗑️ Delete</button></div></div>';}).join("");
+  var removed=allOrders.filter(function(o){return o.gstRemoved&&!o.invoiceSent&&o.gstRemoved.invDate&&monthKey(invDateOf(o.gstRemoved))===k;});
+  var remHtml=removed.length?'<div class="h" style="margin-top:16px">Deleted invoices</div>'+removed.map(function(o){var b=o.gstRemoved;
+    return '<div class="card" style="opacity:.8;display:flex;align-items:center;gap:10px"><div style="flex:1"><b style="text-decoration:line-through">'+esc(b.invNo||"")+'</b> · '+esc(b.invCompany||o.company||"")+
+      '<div style="font-size:12px;color:var(--mute)">'+rupee(b.invTotal)+' · deleted '+fmt(b.removedAt)+'</div></div>'+
+      '<button class="sm b-green" style="flex:none" onclick="restoreInv(\''+o.id+'\')">↩ Restore</button></div>';}).join(""):"";
   $("monthView").innerHTML='<button class="sm b-out" style="flex:none;min-width:0;padding:8px 14px;margin-bottom:10px" onclick="backHome()">‹ Months</button>'+
     '<div class="h" style="margin-top:0">'+monthName(k)+'</div>'+
     '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">'+stat("Invoices",rows.length)+stat("Invoice value",money(s.value),"#1D4ED8")+stat("Taxable",money(s.taxable))+
       stat("CGST",money(s.cgst))+stat("SGST",money(s.sgst))+stat("IGST",money(s.igst),s.igst?"#C2410C":"")+'</div>'+
-    (rows.length?'<div style="display:flex;gap:8px"><button class="save" style="margin:0;background:#047857;flex:1" onclick="excelMonth(\'open\')">📊 Open Excel</button>'+
+    (rows.length?'<button class="save" style="margin:0 0 8px;background:#7C3AED" onclick="previewSheet()">👁️ Preview Excel sheet</button>'+
+      '<div style="display:flex;gap:8px"><button class="save" style="margin:0;background:#047857;flex:1" onclick="excelMonth(\'open\')">📊 Open Excel</button>'+
       '<button class="save" style="margin:0;background:#1D4ED8;flex:1" onclick="excelMonth(\'share\')">📤 Share Excel</button></div>':'')+
     (pend.length?'<div style="margin-top:10px;font-size:13px;color:#B45309;font-weight:700">⚠ '+pend.length+' completed order'+(pend.length>1?'s':'')+' this month '+(pend.length>1?'have':'has')+' no invoice yet: '+pend.map(function(o){return esc(o.company||"");}).join(", ")+'. Send the invoice from the owner app and it will appear here.</div>':'')+
-    '<div class="h" style="margin-top:16px">Invoices</div>'+(list||'<div class="empty">No completed invoices in '+monthName(k)+' yet.<br>They appear here when the owner completes an order that has an invoice.</div>');}
+    '<div class="h" style="margin-top:16px">Invoices</div>'+(list||'<div class="empty">No completed invoices in '+monthName(k)+' yet.<br>They appear here when the owner completes an order that has an invoice.</div>')+remHtml;}
 
 // ----- invoice PDF -----
 function byId(id){for(var i=0;i<allOrders.length;i++)if(allOrders[i].id===id)return allOrders[i];return null;}
@@ -359,6 +365,74 @@ function editIgst(id){var o=byId(id);if(!o)return;var r=gstRow(o),sug=r2(r.taxab
 function saveIgst(id){var v=r2($("igIn").value);if(v<0)v=0;
   db.collection("orders").doc(id).update({gstIgst:v,gstIgstAt:Date.now()}).then(function(){closeSheet();}).catch(function(){alert("Could not save. Check internet.");});}
 
+
+// ----- Edit an invoice (date, name, GST number, value, rate, IGST) -----
+function ymdOf(d){return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2);}
+function editInv(id){var o=byId(id);if(!o)return;var r=gstRow(o);
+  $("sheet").innerHTML='<h3>✏️ Edit '+esc(r.no)+'</h3><div style="font-size:13px;color:var(--mute)">Changes show in the Excel sheet, the invoice PDF and the customer\'s app. The invoice number stays the same.</div>'+
+    '<label style="margin-top:12px">Invoice date</label><input id="eDate" type="date" value="'+ymdOf(r.date)+'">'+
+    '<label>Customer name (shop / company)</label><input id="eName" value="'+esc(r.name)+'">'+
+    '<label>GST number</label><input id="eGst" value="'+esc(r.gstin)+'" placeholder="Leave blank if none" style="text-transform:uppercase">'+
+    '<div style="font-size:12px;color:var(--mute);margin-top:4px">The GST number is saved for this customer and used on all their invoices.</div>'+
+    '<label>Invoice value incl. GST (₹)</label><input id="eVal" type="number" inputmode="decimal" step="0.01" value="'+r.value+'" oninput="editCalc()">'+
+    '<label>Tax rate (%)</label><input id="eRate" type="number" inputmode="decimal" step="0.1" value="'+r.rate+'" oninput="editCalc()">'+
+    '<label>IGST (₹) — only for a sale to another state</label><input id="eIgst" type="number" inputmode="decimal" step="0.01" value="'+(r.igst||"")+'" placeholder="Leave blank for CGST + SGST" oninput="editCalc()">'+
+    '<button class="sm b-out" style="margin-top:6px;width:100%" onclick="var t=editCalc(true);$(\'eIgst\').value=t.full;editCalc()">Fill IGST at the full rate</button>'+
+    '<div id="eCalc" style="margin-top:10px;background:#F8FAFC;border-radius:10px;padding:10px;font-size:13px"></div>'+
+    '<button class="save" style="background:#1D4ED8" onclick="saveInvEdit(\''+id+'\')">💾 Save changes</button><button class="cancel" onclick="closeSheet()">Cancel</button>';
+  $("scrim").classList.add("open");editCalc();}
+function editCalc(quiet){var v=r2($("eVal").value),rt=+$("eRate").value||0,base=r2(v/(1+rt/100)),ig=r2($("eIgst").value),half=ig>0?0:r2(base*rt/200),full=r2(base*rt/100);
+  if(!quiet)$("eCalc").innerHTML='Taxable value: <b>'+money(base)+'</b><br>'+(ig>0?'IGST: <b>'+money(ig)+'</b> · CGST and SGST: <b>₹0</b>':'Central tax (CGST): <b>'+money(half)+'</b> · State tax (SGST): <b>'+money(half)+'</b>');
+  return {v:v,rt:rt,base:base,ig:ig,full:full};}
+function saveInvEdit(id){var o=byId(id);if(!o)return;var t=editCalc(true),name=$("eName").value.trim(),gst=$("eGst").value.trim().toUpperCase().replace(/\s+/g,""),dv=$("eDate").value;
+  if(!name){alert("Please enter the customer name.");return;}if(!(t.v>0)){alert("Please enter the invoice value.");return;}if(!dv){alert("Please choose the invoice date.");return;}
+  var p=dv.split("-"),d=new Date(+p[0],+p[1]-1,+p[2]),boxes=+o.boxes||0;
+  var upd={invDate:d.toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"}),invCompany:name,invTotal:t.v,invBase:t.base,invGst:r2(t.v-t.base),invGstPct:t.rt,
+    invGstin:gst,gstIgst:t.ig>0?t.ig:0,gstEditedAt:Date.now()};
+  if(boxes>0)upd.invRate=r2(t.base/boxes);
+  var jobs=[db.collection("orders").doc(id).update(upd)];
+  var oldKey=coKey(custName(o)),newKey=coKey(name),prev=gstNos[newKey];
+  if(gst!==gstinOf(o)||oldKey!==newKey||!prev)jobs.push(db.collection("gstNumbers").doc(newKey).set({company:name,gstin:gst,updatedAt:Date.now()}));
+  Promise.all(jobs).then(function(){closeSheet();}).catch(function(){alert("Could not save. Check internet.");});}
+
+// ----- Delete an invoice: later numbers move down by one (INV-37 becomes INV-36 ...) -----
+var NEWNO=/^INV-(\d+)$/;
+function newNum(no){var m=String(no||"").match(NEWNO);return (m&&+m[1]>=INV_START)?+m[1]:0;}
+var INV_START=36,invRef=db.collection("counters").doc("invoice");
+function deleteInv(id){var o=byId(id);if(!o)return;var n=newNum(o.invNo);
+  var later=n?allOrders.filter(function(x){return x.id!==id&&newNum(x.invNo)>n;}).sort(function(a,b){return newNum(a.invNo)-newNum(b.invNo);}):[];
+  var msg="Delete invoice "+(o.invNo||"")+" for "+custName(o)+" ("+rupee(o.invTotal)+")?";
+  if(later.length)msg+="\n\nThe later invoices move down by one:\n"+later.slice(0,6).map(function(x){return "• "+x.invNo+" → INV-"+(newNum(x.invNo)-1)+"  ("+custName(x)+")";}).join("\n")+(later.length>6?"\n• …and "+(later.length-6)+" more":"")+
+    "\n\nCustomers will see the new numbers in their app. PDFs already sent keep the old number.";
+  msg+="\n\nYou can restore it from 'Deleted invoices' (it then gets the next new number).";
+  if(!confirm(msg))return;
+  var b={};["invNo","invDate","invCompany","invAddr","invGstin","invRate","invBase","invGst","invTotal","invGstPct","invItem","invoiceSentAt","gstIgst"].forEach(function(k){if(o[k]!==undefined)b[k]=o[k];});b.removedAt=Date.now();
+  var jobs=[db.collection("orders").doc(id).update({invoiceSent:false,invNo:"",gstRemoved:b})];
+  later.forEach(function(x){jobs.push(db.collection("orders").doc(x.id).update({invNo:"INV-"+(newNum(x.invNo)-1),gstRenumberedAt:Date.now()}));});
+  if(n)jobs.push(db.runTransaction(function(tx){return tx.get(invRef).then(function(d){var nx=d.exists&&+(d.data()||{}).next;nx=nx&&nx>INV_START?nx-1:INV_START;tx.set(invRef,{next:nx,updatedAt:Date.now()});});}));
+  pdfBusy(true,"Deleting…");Promise.all(jobs).then(function(){pdfBusy(false);}).catch(function(){pdfBusy(false);alert("Could not finish deleting. Check internet and open the month again.");});}
+function restoreInv(id){var o=byId(id);if(!o||!o.gstRemoved)return;var b=o.gstRemoved;
+  if(!confirm("Restore the invoice for "+(b.invCompany||o.company)+" ("+rupee(b.invTotal)+")?\n\nIt gets the next new invoice number."))return;
+  db.runTransaction(function(tx){return tx.get(invRef).then(function(d){var n=d.exists&&+(d.data()||{}).next;n=n&&n>=INV_START?n:INV_START;tx.set(invRef,{next:n+1,updatedAt:Date.now()});return n;});})
+  .then(function(n){var u={};for(var k in b)if(k!=="removedAt")u[k]=b[k];u.invNo="INV-"+n;u.invoiceSent=true;u.gstRemoved=null;return db.collection("orders").doc(id).update(u);})
+  .catch(function(){alert("Could not restore. Check internet.");});}
+
+// ----- Preview the month's Excel sheet inside the app -----
+function previewSheet(){var k=curMonth,rows=monthRows(k),s=sums(rows);
+  var th='style="background:#1D4ED8;color:#fff;padding:7px 8px;border:1px solid #93A3C3;font-size:11px;white-space:nowrap"',td=function(v,al,b){return '<td style="padding:6px 8px;border:1px solid #CBD5E1;white-space:nowrap;text-align:'+(al||"left")+(b?';font-weight:800':'')+'">'+v+'</td>';};
+  var m=function(n){return r2(n).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});};
+  var head=["Invoice Date","Invoice Number","Customer Name","GST Number","Invoice Value (₹)","Tax Rate (%)","Taxable Value (₹)","IGST (₹)","Central Tax CGST (₹)","State Tax SGST (₹)"];
+  var body=rows.map(function(x){return '<tr>'+td(x.date.toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric"}).replace(/ /g,"-"),"center")+td(esc(x.no),"center")+td(esc(x.name))+td(esc(x.gstin||""),"center")+
+    td(m(x.value),"right")+td(x.rate.toFixed(1)+"%","center")+td(m(x.taxable),"right")+td(x.igst?m(x.igst):"","right")+td(m(x.cgst),"right")+td(m(x.sgst),"right")+'</tr>';}).join("");
+  var tot='<tr style="background:#F1F5F9">'+td("")+td("")+td("Total","left",1)+td("")+td(m(s.value),"right",1)+td("")+td(m(s.taxable),"right",1)+td(m(s.igst),"right",1)+td(m(s.cgst),"right",1)+td(m(s.sgst),"right",1)+'</tr>';
+  $("sheet").innerHTML='<h3>👁️ Excel preview — '+monthName(k)+'</h3><div style="font-size:12px;color:var(--mute);margin-bottom:8px">This is exactly what the Excel sheet will contain. Swipe sideways to see all columns.</div>'+
+    '<div style="overflow:auto;-webkit-overflow-scrolling:touch;border:1px solid #CBD5E1;border-radius:8px;max-height:55vh"><table style="border-collapse:collapse;font-size:12px;font-family:Arial,sans-serif;background:#fff">'+
+    '<tr><td colspan="10" style="padding:8px;font-weight:800;color:#1D4ED8;font-size:13px">ALKALIFE PRO — GST invoices — '+monthName(k)+'</td></tr>'+
+    '<tr>'+head.map(function(h){return '<th '+th+'>'+h+'</th>';}).join("")+'</tr>'+body+tot+'</table></div>'+
+    '<div style="display:flex;gap:8px;margin-top:12px"><button class="save" style="margin:0;background:#047857;flex:1" onclick="closeSheet();excelMonth(\'open\')">📊 Open Excel</button>'+
+    '<button class="save" style="margin:0;background:#1D4ED8;flex:1" onclick="closeSheet();excelMonth(\'share\')">📤 Share Excel</button></div>'+
+    '<button class="cancel" onclick="closeSheet()">Close</button>';
+  $("scrim").classList.add("open");}
 // ----- Excel sheet for the month -----
 function xSerial(d){return (Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-Date.UTC(1899,11,30))/86400000;}
 function buildMonthXlsx(k){var rows=monthRows(k),X=window.XLSX,ws={},R=0;
