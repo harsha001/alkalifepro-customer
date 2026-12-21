@@ -94,6 +94,7 @@ input:focus,select:focus{outline:2px solid var(--blue);border-color:var(--blue)}
 </div>
 <div class="scrim" id="scrim"><div class="sheet" id="sheet"></div></div>
 <input type="file" accept="application/pdf" id="stickerInput" style="display:none" onchange="onStickerPicked()">
+<input type="file" accept="application/pdf" id="fssaiInput" style="display:none" onchange="onFssaiPicked()">
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
@@ -263,6 +264,14 @@ function shareStoredPdf(dataURL,filename,caption){
     if(navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f],title:filename,text:caption||""}).catch(function(){});return;}
   }catch(e){}
   alert("Sharing a file is not supported here. The sticker will open — use your phone's Share button to send it on WhatsApp.");openStoredPdf(dataURL,filename);}
+// FSSAI licence: meta in counters/fssai, the PDF itself in counters/fssai_p0, _p1 ... (each under 1 MB)
+function loadFssaiPdf(meta){var n=+meta.parts||0,jobs=[];for(var i=0;i<n;i++)jobs.push(db.collection("counters").doc("fssai_p"+i).get());
+  return Promise.all(jobs).then(function(ds){var b=ds.map(function(d){return (d.exists&&d.data().data)||"";}).join("");if(!b)throw new Error("empty");return "data:application/pdf;base64,"+b;});}
+function downloadPdf(dataURL,filename){var b64=String(dataURL).split(",")[1]||"";
+  if(window.AndroidApp&&AndroidApp.shareFile){AndroidApp.shareFile(b64,filename,"application/pdf","");return;}
+  try{var bin=atob(b64),a=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);
+    var url=URL.createObjectURL(new Blob([a],{type:"application/pdf"})),l=document.createElement("a");l.href=url;l.download=filename;document.body.appendChild(l);l.click();
+    setTimeout(function(){document.body.removeChild(l);URL.revokeObjectURL(url);},4000);}catch(e){openStoredPdf(dataURL,filename);}}
 function openStoredPdf(dataURL,filename){
   if(!dataURL)return;
   if(window.AndroidApp&&AndroidApp.savePdfFile){var i=dataURL.indexOf(",");AndroidApp.savePdfFile(i>=0?dataURL.slice(i+1):dataURL,filename||"sticker.pdf");return;}
@@ -536,6 +545,47 @@ function ensureThumb(k){var sd=stickerDefaults[k];if(!sd||!sd.pdf||sd.thumb||thu
   .catch(function(){delete thumbBusy[k];document.querySelectorAll('[data-sth="'+k+'"]').forEach(function(el){el.innerHTML='<span>Preview not available — tap to open</span>';});});}
 function hasSticker(key){return !!(stickerDefaults[key]&&stickerDefaults[key].pdf);}
 function syncStickerFlag(key,on){var n=0,now=Date.now();Object.keys(supOrders).forEach(function(id){var so=supOrders[id];if(so&&coKey(so.company)===key){n++;db.collection("supplierOrders").doc(id).update(on?{sticker:true,stickerAt:now}:{sticker:false}).catch(function(){});}});return n;}
+// ----- FSSAI licence: upload once, tick the customers who can see and download it -----
+var fssaiMeta=null,fssaiSel=null;
+db.collection("counters").doc("fssai").onSnapshot(function(d){fssaiMeta=d.exists?d.data():null;},function(){});
+function openFssai(){custList=buildCustomers();var m=fssaiMeta||{};if(!fssaiSel){fssaiSel={};(m.keys||[]).forEach(function(k){fssaiSel[k]=1;});}
+  var n=Object.keys(fssaiSel).length;
+  var rows=custList.map(function(c){return '<label class="fsr" data-n="'+esc(String(c.company||"").toLowerCase())+'" style="display:flex;align-items:center;gap:12px;padding:10px 4px;border-bottom:1px solid var(--line);margin:0">'+
+    '<input type="checkbox" '+(fssaiSel[c.key]?'checked ':'')+'onchange="fssaiTick(\''+c.key+'\',this.checked)" style="width:22px;height:22px;flex:0 0 auto"><span style="flex:1"><b>'+esc(c.company)+'</b>'+
+    ((m.keys||[]).indexOf(c.key)>=0?' <span class="pill" style="background:#DCFCE7;color:#15803D">can see it</span>':'')+'</span></label>';}).join("");
+  $("sheet").innerHTML='<h3>📄 FSSAI licence</h3>'+
+    (m.parts?'<div class="card" style="display:flex;gap:12px;align-items:center;padding:12px">'+(m.thumb?'<img src="'+m.thumb+'" style="width:62px;height:80px;object-fit:cover;border:1px solid #D1D5DB;border-radius:6px">':'<div style="font-size:34px">📄</div>')+
+      '<div style="flex:1;min-width:0"><b style="word-break:break-all">'+esc(m.filename||"licence.pdf")+'</b><div style="font-size:12px;color:var(--mute)">Uploaded '+fmt(m.updatedAt)+' · '+Math.round((m.size||0)/1024)+' KB</div>'+
+      '<div style="display:flex;gap:6px;margin-top:8px"><button class="sm b-blue" style="flex:1;min-width:0" onclick="fssaiView()">👁️ View</button><button class="sm b-out" style="flex:1;min-width:0" onclick="$(\'fssaiInput\').value=\'\';$(\'fssaiInput\').click()">🔄 Replace</button></div></div></div>'
+     :'<div class="empty" style="padding:14px">No licence uploaded yet.</div><button class="save" style="background:#15803D;margin-top:0" onclick="$(\'fssaiInput\').value=\'\';$(\'fssaiInput\').click()">⬆️ Upload FSSAI licence PDF</button>')+
+    '<div class="h" style="margin-top:14px">Who can see it in their app</div><div style="font-size:12px;color:var(--mute);margin:-4px 0 8px">Ticked customers see the licence on their app\'s home screen (Android and the iPhone link) with View and Download.</div>'+
+    '<input id="fsQ" type="search" placeholder="🔍 Search customer" oninput="fssaiFilter()" style="margin:0 0 6px">'+
+    '<div style="display:flex;gap:6px;margin-bottom:4px"><button class="sm b-blue" onclick="fssaiAll(true)">Tick all</button><button class="sm b-out" onclick="fssaiAll(false)">Clear</button></div>'+
+    rows+'<button class="save" id="fsSave" style="background:#15803D" onclick="saveFssaiTicks()">💾 Save — share with '+n+' customer'+(n===1?'':'s')+'</button>'+
+    '<button class="cancel" onclick="fssaiSel=null;openCustomers()">← Customers</button>';
+  $("scrim").classList.add("open");}
+function fssaiTick(k,on){if(on)fssaiSel[k]=1;else delete fssaiSel[k];var n=Object.keys(fssaiSel).length;$("fsSave").textContent="💾 Save — share with "+n+" customer"+(n===1?"":"s");}
+function fssaiAll(on){fssaiSel={};if(on)custList.forEach(function(c){fssaiSel[c.key]=1;});var q=($("fsQ")||{}).value||"";openFssai();if(q){$("fsQ").value=q;fssaiFilter();}}
+function fssaiFilter(){var q=$("fsQ").value.trim().toLowerCase();Array.prototype.forEach.call(document.querySelectorAll(".fsr"),function(e){e.style.display=(!q||e.getAttribute("data-n").indexOf(q)>=0)?"flex":"none";});}
+function saveFssaiTicks(){if(!fssaiMeta||!fssaiMeta.parts){alert("Upload the licence PDF first.");return;}
+  var keys=Object.keys(fssaiSel),phones=[];
+  custList.forEach(function(c){if(!fssaiSel[c.key])return;(c.phones||[]).concat(typeof linkedGroup==="function"?linkedGroup(c):[]).forEach(function(p){p=String(p||"").replace(/[^0-9]/g,"");if(p.length===10&&phones.indexOf(p)<0)phones.push(p);});});
+  db.collection("counters").doc("fssai").update({keys:keys,phones:phones,sharedAt:Date.now()}).then(function(){fssaiMeta.keys=keys;fssaiMeta.phones=phones;
+    alert("✓ FSSAI licence shared with "+keys.length+" customer"+(keys.length===1?"":"s")+".\nThey see it on their app's home screen.");fssaiSel=null;openFssai();})
+  .catch(function(){alert("Could not save. Check internet.");});}
+function fssaiView(){if(!fssaiMeta)return;pdfBusy(true,"Opening licence…");loadFssaiPdf(fssaiMeta).then(function(d){pdfBusy(false);openStoredPdf(d,fssaiMeta.filename||"FSSAI-licence.pdf");}).catch(function(){pdfBusy(false);alert("Could not open the licence.");});}
+function onFssaiPicked(){var fi=$("fssaiInput"),f=fi.files&&fi.files[0];if(!f)return;
+  if(f.type&&f.type.indexOf("pdf")<0&&!/\.pdf$/i.test(f.name||"")){alert("Please choose a PDF file.");return;}
+  if(f.size>5*1024*1024){alert("That PDF is too large (over 5 MB). Please use a smaller PDF.");return;}
+  var fr=new FileReader();fr.onerror=function(){alert("Could not read the file.");};
+  fr.onload=function(){var d=String(fr.result||""),b64=d.split(",")[1]||"";if(!b64){alert("Could not read the file.");return;}
+    pdfBusy(true,"Uploading licence…");var PART=900000,parts=[];for(var i=0;i<b64.length;i+=PART)parts.push(b64.slice(i,i+PART));
+    pdfThumb(d).catch(function(){return "";}).then(function(th){
+      return parts.reduce(function(p,ch,i){return p.then(function(){return db.collection("counters").doc("fssai_p"+i).set({data:ch});});},Promise.resolve()).then(function(){
+        var old=fssaiMeta||{},rec={parts:parts.length,filename:f.name||"FSSAI-licence.pdf",size:f.size,updatedAt:Date.now(),keys:old.keys||[],phones:old.phones||[]};if(th)rec.thumb=th;
+        return db.collection("counters").doc("fssai").set(rec).then(function(){fssaiMeta=rec;});});})
+    .then(function(){pdfBusy(false);fssaiSel=null;openFssai();}).catch(function(){pdfBusy(false);alert("Could not upload. Check internet and try again.");});};
+  fr.readAsDataURL(f);}
 function pickSticker(key,company,reopen){stickerTarget={key:key,company:company,reopen:reopen||""};var si=$("stickerInput");si.value="";si.click();}
 function onStickerPicked(){var si=$("stickerInput");var f=si.files&&si.files[0];if(!f||!stickerTarget)return;var t=stickerTarget;
   if(f.type&&f.type.indexOf("pdf")<0&&!/\.pdf$/i.test(f.name||"")){alert("Please choose a PDF file.");return;}
@@ -1109,7 +1159,7 @@ function openCustomers(){
   var q=window._custQ||"";
   $("sheet").innerHTML='<h3>Customers <span style="font-size:13px;color:var(--mute);font-weight:600">('+custList.length+')</span></h3>'+
     (custList.length?'<div style="position:sticky;top:-1px;background:#fff;z-index:2;padding:4px 0 8px"><input id="custQ" type="search" autocomplete="off" placeholder="🔍 Search name, contact or mobile" value="'+esc(q)+'" oninput="filterCust(this.value)" style="margin:0"></div>':'')+
-    (custList.length?rows+'<div id="custNone" class="empty" style="display:none">No customer matches your search.</div>':'<div class="empty">No customers yet.</div>')+'<button class="sm" style="width:100%;margin-top:12px;background:#7C3AED;color:#fff" onclick="openGroups()">🏢 Branch groups · combined billing</button><button class="sm b-out" style="width:100%;margin-top:8px" onclick="openTrash()">🗑 Trash (restore deleted items)</button><button class="cancel" onclick="closeSheet()">Close</button>';
+    (custList.length?rows+'<div id="custNone" class="empty" style="display:none">No customer matches your search.</div>':'<div class="empty">No customers yet.</div>')+'<button class="sm" style="width:100%;margin-top:12px;background:#15803D;color:#fff" onclick="openFssai()">📄 FSSAI licence · share with customers</button><button class="sm" style="width:100%;margin-top:8px;background:#7C3AED;color:#fff" onclick="openGroups()">🏢 Branch groups · combined billing</button><button class="sm b-out" style="width:100%;margin-top:8px" onclick="openTrash()">🗑 Trash (restore deleted items)</button><button class="cancel" onclick="closeSheet()">Close</button>';
   $("scrim").classList.add("open");if(window._custQ)filterCust(window._custQ);
 }
 function annToggleAll(){var cbs=document.querySelectorAll(".annChk");var on=$("annAll").checked;for(var i=0;i<cbs.length;i++)cbs[i].checked=on;}

@@ -261,6 +261,14 @@ function shareStoredPdf(dataURL,filename,caption){
     if(navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f],title:filename,text:caption||""}).catch(function(){});return;}
   }catch(e){}
   alert("Sharing a file is not supported here. The sticker will open — use your phone's Share button to send it on WhatsApp.");openStoredPdf(dataURL,filename);}
+// FSSAI licence: meta in counters/fssai, the PDF itself in counters/fssai_p0, _p1 ... (each under 1 MB)
+function loadFssaiPdf(meta){var n=+meta.parts||0,jobs=[];for(var i=0;i<n;i++)jobs.push(db.collection("counters").doc("fssai_p"+i).get());
+  return Promise.all(jobs).then(function(ds){var b=ds.map(function(d){return (d.exists&&d.data().data)||"";}).join("");if(!b)throw new Error("empty");return "data:application/pdf;base64,"+b;});}
+function downloadPdf(dataURL,filename){var b64=String(dataURL).split(",")[1]||"";
+  if(window.AndroidApp&&AndroidApp.shareFile){AndroidApp.shareFile(b64,filename,"application/pdf","");return;}
+  try{var bin=atob(b64),a=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);
+    var url=URL.createObjectURL(new Blob([a],{type:"application/pdf"})),l=document.createElement("a");l.href=url;l.download=filename;document.body.appendChild(l);l.click();
+    setTimeout(function(){document.body.removeChild(l);URL.revokeObjectURL(url);},4000);}catch(e){openStoredPdf(dataURL,filename);}}
 function openStoredPdf(dataURL,filename){
   if(!dataURL)return;
   if(window.AndroidApp&&AndroidApp.savePdfFile){var i=dataURL.indexOf(",");AndroidApp.savePdfFile(i>=0?dataURL.slice(i+1):dataURL,filename||"sticker.pdf");return;}
