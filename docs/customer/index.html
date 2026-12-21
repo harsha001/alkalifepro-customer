@@ -184,6 +184,7 @@ function tabsHtml(tab,nCur,nPast,fn,curLbl,pastLbl){
 function mapsLink(a){a=String(a||"").trim();if(/^https?:\/\//i.test(a))return a;return "https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(a);}
 function dial(n){var num=String(n).replace(/[^0-9+]/g,"");if(window.AndroidApp&&AndroidApp.dial){AndroidApp.dial(num);}else{window.location.href="tel:"+num;}}
 function invoiceHtml(o){
+  var noGst=!!o.invNoGst||(o.invGstPct===0||o.invGstPct==="0");
   var pct=o.invGstPct||5;var half=pct/2;var cgst=Math.round((o.invGst||0)/2*100)/100;var sgst=Math.round(((o.invGst||0)-cgst)*100)/100;
   var amt=o.invTotal||0;
   return '<!DOCTYPE html><html><head><meta charset="utf-8"><style>'+
@@ -198,14 +199,14 @@ function invoiceHtml(o){
     '.pay .pd{font-size:12px;color:#475569;line-height:1.5}.pay .uid{font-size:14px;font-weight:800;color:#1D4ED8;word-break:break-all;text-decoration:none}'+
     '.pay .paybtn{display:inline-block;margin-top:10px;background:#1D4ED8;color:#fff;font-size:15px;font-weight:800;padding:12px 30px;border-radius:10px;text-decoration:none}'+
     '</style></head><body>'+
-    '<div class="hd"><img src="'+LOGO+'"><div class="co"><b>'+BIZ.name+'</b><br>'+BIZ.addr+'<br>Phone: '+BIZ.phone+' &#183; GST: '+BIZ.gst+'</div></div>'+
+    '<div class="hd"><img src="'+LOGO+'"><div class="co"><b>'+BIZ.name+'</b><br>'+BIZ.addr+'<br>Phone: '+BIZ.phone+(noGst?'':' &#183; GST: '+BIZ.gst)+'</div></div>'+
     '<div style="display:flex;justify-content:space-between;margin-top:12px">'+
-      '<div><div class="co" style="font-weight:700;color:#64748B">BILL TO</div><div style="font-size:15px;font-weight:700">'+esc(o.invCompany||o.company)+'</div><div class="co">'+esc(o.invAddr||"")+(o.invGstin?'<br>GSTIN: '+esc(o.invGstin):"")+'<br>'+esc(o.phone)+'</div></div>'+
-      '<div style="text-align:right"><div class="ti">TAX INVOICE</div><div class="co">'+esc(o.invNo)+'<br>'+esc(o.invDate||"")+'</div></div>'+
+      '<div><div class="co" style="font-weight:700;color:#64748B">BILL TO</div><div style="font-size:15px;font-weight:700">'+esc(o.invCompany||o.company)+'</div><div class="co">'+esc(o.invAddr||"")+((o.invGstin&&!noGst)?'<br>GSTIN: '+esc(o.invGstin):"")+'<br>'+esc(o.phone)+'</div></div>'+
+      '<div style="text-align:right"><div class="ti">'+(noGst?'INVOICE':'TAX INVOICE')+'</div><div class="co">'+esc(o.invNo)+'<br>'+esc(o.invDate||"")+'</div></div>'+
     '</div>'+
     '<table><thead><tr><th>Item</th><th>Qty</th><th>Rate</th><th style="text-align:right">Amount</th></tr></thead>'+
-    '<tbody><tr><td>'+esc(o.invItem||PROD200)+'</td><td>'+o.boxes+'</td><td>'+rupee(o.invRate)+'</td><td style="text-align:right">'+rupee(o.invBase)+'</td></tr></tbody></table>'+
-    '<div class="tot"><div>Taxable value: '+rupee(o.invBase)+'</div><div>CGST '+half+'%: '+rupee(cgst)+'</div><div>SGST '+half+'%: '+rupee(sgst)+'</div><div class="g">Total: '+rupee(o.invTotal)+'</div><div style="margin-top:4px">'+(o.paid?"PAID":"UNPAID")+'</div></div>'+
+    '<tbody><tr><td>'+esc(o.invItem||PROD200)+'</td><td>'+o.boxes+'</td><td>'+rupee(noGst?(o.boxes?Math.round(amt/o.boxes*100)/100:amt):o.invRate)+'</td><td style="text-align:right">'+rupee(noGst?amt:o.invBase)+'</td></tr></tbody></table>'+
+    '<div class="tot">'+(noGst?'':'<div>Taxable value: '+rupee(o.invBase)+'</div><div>CGST '+half+'%: '+rupee(cgst)+'</div><div>SGST '+half+'%: '+rupee(sgst)+'</div>')+'<div class="g">Total: '+rupee(o.invTotal)+'</div><div style="margin-top:4px">'+(o.paid?"PAID":"UNPAID")+'</div></div>'+
     '<div class="pay"><div class="pd">Pay via any UPI app (GPay / PhonePe / Paytm)<br>UPI ID: <a href="'+upiInv(amt,o.invNo)+'" class="uid" onclick="try{if(window.AndroidApp&&AndroidApp.pay){AndroidApp.pay(\''+upiUri(amt)+'\');return false;}if(parent&&parent.upiPay){parent.upiPay('+amt+');return false;}}catch(e){}">'+BIZ.upi+'</a></div><a href="'+upiInv(amt,o.invNo)+'" class="paybtn" onclick="try{if(window.AndroidApp&&AndroidApp.pay){AndroidApp.pay(\''+upiUri(amt)+'\');return false;}if(parent&&parent.upiPay){parent.upiPay('+amt+');return false;}}catch(e){}">Pay '+rupee(amt)+'</a><div style="margin-top:8px;font-size:10px;color:#64748B">Button not opening your UPI app? <a href="'+payPageUrl(amt,o.invNo)+'" style="color:#1D4ED8">Tap here</a></div></div>'+
     '<div class="bank">Bank: '+BIZ.bank+' &#183; A/C: '+BIZ.acc+' &#183; IFSC: '+BIZ.ifsc+' &#183; UPI: '+BIZ.upi+'</div>'+
     '<div class="sign">For '+BIZ.name+'<br><br><b>'+BIZ.signatory+'</b><br>Authorized Signatory</div>'+

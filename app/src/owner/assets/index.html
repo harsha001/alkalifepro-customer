@@ -149,6 +149,7 @@ function tabsHtml(tab,nCur,nPast,fn,curLbl,pastLbl){
 function mapsLink(a){a=String(a||"").trim();if(/^https?:\/\//i.test(a))return a;return "https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(a);}
 function dial(n){var num=String(n).replace(/[^0-9+]/g,"");if(window.AndroidApp&&AndroidApp.dial){AndroidApp.dial(num);}else{window.location.href="tel:"+num;}}
 function invoiceHtml(o){
+  var noGst=!!o.invNoGst||(o.invGstPct===0||o.invGstPct==="0");
   var pct=o.invGstPct||5;var half=pct/2;var cgst=Math.round((o.invGst||0)/2*100)/100;var sgst=Math.round(((o.invGst||0)-cgst)*100)/100;
   var amt=o.invTotal||0;
   return '<!DOCTYPE html><html><head><meta charset="utf-8"><style>'+
@@ -163,14 +164,14 @@ function invoiceHtml(o){
     '.pay .pd{font-size:12px;color:#475569;line-height:1.5}.pay .uid{font-size:14px;font-weight:800;color:#1D4ED8;word-break:break-all;text-decoration:none}'+
     '.pay .paybtn{display:inline-block;margin-top:10px;background:#1D4ED8;color:#fff;font-size:15px;font-weight:800;padding:12px 30px;border-radius:10px;text-decoration:none}'+
     '</style></head><body>'+
-    '<div class="hd"><img src="'+LOGO+'"><div class="co"><b>'+BIZ.name+'</b><br>'+BIZ.addr+'<br>Phone: '+BIZ.phone+' &#183; GST: '+BIZ.gst+'</div></div>'+
+    '<div class="hd"><img src="'+LOGO+'"><div class="co"><b>'+BIZ.name+'</b><br>'+BIZ.addr+'<br>Phone: '+BIZ.phone+(noGst?'':' &#183; GST: '+BIZ.gst)+'</div></div>'+
     '<div style="display:flex;justify-content:space-between;margin-top:12px">'+
-      '<div><div class="co" style="font-weight:700;color:#64748B">BILL TO</div><div style="font-size:15px;font-weight:700">'+esc(o.invCompany||o.company)+'</div><div class="co">'+esc(o.invAddr||"")+(o.invGstin?'<br>GSTIN: '+esc(o.invGstin):"")+'<br>'+esc(o.phone)+'</div></div>'+
-      '<div style="text-align:right"><div class="ti">TAX INVOICE</div><div class="co">'+esc(o.invNo)+'<br>'+esc(o.invDate||"")+'</div></div>'+
+      '<div><div class="co" style="font-weight:700;color:#64748B">BILL TO</div><div style="font-size:15px;font-weight:700">'+esc(o.invCompany||o.company)+'</div><div class="co">'+esc(o.invAddr||"")+((o.invGstin&&!noGst)?'<br>GSTIN: '+esc(o.invGstin):"")+'<br>'+esc(o.phone)+'</div></div>'+
+      '<div style="text-align:right"><div class="ti">'+(noGst?'INVOICE':'TAX INVOICE')+'</div><div class="co">'+esc(o.invNo)+'<br>'+esc(o.invDate||"")+'</div></div>'+
     '</div>'+
     '<table><thead><tr><th>Item</th><th>Qty</th><th>Rate</th><th style="text-align:right">Amount</th></tr></thead>'+
-    '<tbody><tr><td>'+esc(o.invItem||PROD200)+'</td><td>'+o.boxes+'</td><td>'+rupee(o.invRate)+'</td><td style="text-align:right">'+rupee(o.invBase)+'</td></tr></tbody></table>'+
-    '<div class="tot"><div>Taxable value: '+rupee(o.invBase)+'</div><div>CGST '+half+'%: '+rupee(cgst)+'</div><div>SGST '+half+'%: '+rupee(sgst)+'</div><div class="g">Total: '+rupee(o.invTotal)+'</div><div style="margin-top:4px">'+(o.paid?"PAID":"UNPAID")+'</div></div>'+
+    '<tbody><tr><td>'+esc(o.invItem||PROD200)+'</td><td>'+o.boxes+'</td><td>'+rupee(noGst?(o.boxes?Math.round(amt/o.boxes*100)/100:amt):o.invRate)+'</td><td style="text-align:right">'+rupee(noGst?amt:o.invBase)+'</td></tr></tbody></table>'+
+    '<div class="tot">'+(noGst?'':'<div>Taxable value: '+rupee(o.invBase)+'</div><div>CGST '+half+'%: '+rupee(cgst)+'</div><div>SGST '+half+'%: '+rupee(sgst)+'</div>')+'<div class="g">Total: '+rupee(o.invTotal)+'</div><div style="margin-top:4px">'+(o.paid?"PAID":"UNPAID")+'</div></div>'+
     '<div class="pay"><div class="pd">Pay via any UPI app (GPay / PhonePe / Paytm)<br>UPI ID: <a href="'+upiInv(amt,o.invNo)+'" class="uid" onclick="try{if(window.AndroidApp&&AndroidApp.pay){AndroidApp.pay(\''+upiUri(amt)+'\');return false;}if(parent&&parent.upiPay){parent.upiPay('+amt+');return false;}}catch(e){}">'+BIZ.upi+'</a></div><a href="'+upiInv(amt,o.invNo)+'" class="paybtn" onclick="try{if(window.AndroidApp&&AndroidApp.pay){AndroidApp.pay(\''+upiUri(amt)+'\');return false;}if(parent&&parent.upiPay){parent.upiPay('+amt+');return false;}}catch(e){}">Pay '+rupee(amt)+'</a><div style="margin-top:8px;font-size:10px;color:#64748B">Button not opening your UPI app? <a href="'+payPageUrl(amt,o.invNo)+'" style="color:#1D4ED8">Tap here</a></div></div>'+
     '<div class="bank">Bank: '+BIZ.bank+' &#183; A/C: '+BIZ.acc+' &#183; IFSC: '+BIZ.ifsc+' &#183; UPI: '+BIZ.upi+'</div>'+
     '<div class="sign">For '+BIZ.name+'<br><br><b>'+BIZ.signatory+'</b><br>Authorized Signatory</div>'+
@@ -832,7 +833,7 @@ function render(){
     var sch=(o.schedule&&o.deliverTs)?'<div style="font-size:13px;color:#0D9488;font-weight:800;margin-top:2px">📅 Scheduled for '+fmtD(o.deliverTs)+'</div>':'';
     return '<div class="card"><div class="row"><div><div class="nm">'+esc(o.company)+'</div>'+
       '<div style="font-size:13px;color:var(--mute)">'+esc(o.boxes)+' box'+(o.boxes>1?'es':'')+' &#183; '+esc(o.phone)+'</div>'+
-      sch+(is250(productOf(o))?'<div style="font-size:12px;color:#C2410C;font-weight:800;margin-top:2px">🧴 '+esc(productOf(o))+'</div>':'')+(groupOfKey(coKey(o.company))?'<div style="font-size:12px;color:#7C3AED;font-weight:800;margin-top:2px">🏢 '+esc(groupOfKey(coKey(o.company)).name)+' (combined billing)'+(o.stmtNo&&!o.paid?' · in '+esc(o.stmtNo):'')+'</div>':'')+(o.completed?'<div style="font-size:12px;color:#15803D;font-weight:800;margin-top:2px">✅ Completed '+fmt(o.completedAt)+'</div>':'')+((supOrders[o.id]&&supOrders[o.id].supDelivered)?'<div style="font-size:12px;color:#047857;font-weight:800;margin-top:2px">📦 Supplier marked delivered '+fmt(supOrders[o.id].supDeliveredAt)+'</div>':'')+((supOrders[o.id]&&supOrders[o.id].supDeliveryTs)?'<div style="font-size:12px;color:#047857;font-weight:800;margin-top:2px">🚚 Supplier delivery: '+new Date(supOrders[o.id].supDeliveryTs).toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short"})+'</div>':'')+(priceOf(coKey(o.company))?'<div style="font-size:12px;color:#0D9488;font-weight:700;margin-top:2px">💰 '+money(priceOf(coKey(o.company)).perBottle)+'/bottle · '+money(orderPriceTotal(o))+' for '+o.boxes+' box'+(o.boxes>1?'es':'')+' incl. GST</div>':'')+(o.byOwner?'<div style="font-size:12px;color:#1D4ED8;font-weight:800;margin-top:2px">📝 Created by you · update via WhatsApp</div>':'')+
+      sch+(is250(productOf(o))?'<div style="font-size:12px;color:#C2410C;font-weight:800;margin-top:2px">🧴 '+esc(productOf(o))+'</div>':'')+(groupOfKey(coKey(o.company))?'<div style="font-size:12px;color:#7C3AED;font-weight:800;margin-top:2px">🏢 '+esc(groupOfKey(coKey(o.company)).name)+' (combined billing)'+(o.stmtNo&&!o.paid?' · in '+esc(o.stmtNo):'')+'</div>':'')+(o.completed?'<div style="font-size:12px;color:#15803D;font-weight:800;margin-top:2px">✅ Completed '+fmt(o.completedAt)+'</div>':'')+((supOrders[o.id]&&supOrders[o.id].supDelivered)?'<div style="font-size:12px;color:#047857;font-weight:800;margin-top:2px">📦 Supplier marked delivered '+fmt(supOrders[o.id].supDeliveredAt)+'</div>':'')+((supOrders[o.id]&&supOrders[o.id].supDeliveryTs)?'<div style="font-size:12px;color:#047857;font-weight:800;margin-top:2px">🚚 Supplier delivery: '+new Date(supOrders[o.id].supDeliveryTs).toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short"})+'</div>':'')+(priceOf(coKey(o.company))?'<div style="font-size:12px;color:#0D9488;font-weight:700;margin-top:2px">💰 '+money(priceOf(coKey(o.company)).perBottle)+'/bottle · '+money(orderPriceTotal(o))+' for '+o.boxes+' box'+(o.boxes>1?'es':'')+'</div>':'')+(o.byOwner?'<div style="font-size:12px;color:#1D4ED8;font-weight:800;margin-top:2px">📝 Created by you · update via WhatsApp</div>':'')+
       '<div style="font-size:12px;color:var(--mute)">'+fmt(o.createdAt)+'</div></div>'+
       '<div style="text-align:right;display:flex;flex-direction:column;gap:4px;align-items:flex-end">'+pill(o)+'</div></div>'+
       '<div class="acts">'+b+'</div></div>';
@@ -964,7 +965,7 @@ function statementHtml(g,list,stNo,total){
     'table{width:100%;border-collapse:collapse;margin-top:14px}th{background:#1D4ED8;color:#fff;text-align:left;padding:8px;font-size:12px}td{padding:8px;border-bottom:1px solid #E2E8F0}'+
     '.tot{display:flex;justify-content:flex-end;font-size:20px;font-weight:800;margin-top:12px}.pay{margin-top:18px;border:1px solid #CBD5E1;border-radius:12px;padding:14px;text-align:center;background:#F8FAFC}'+
     '.paybtn{display:inline-block;margin-top:10px;background:#1D4ED8;color:#fff;text-decoration:none;font-weight:800;font-size:18px;padding:12px 36px;border-radius:10px}</style></head><body>'+
-    '<div class="hd"><img src="'+LOGO+'"><div><div class="co">'+BIZ.name+'</div><div class="mt">'+BIZ.addr+'<br>Phone: '+BIZ.phone+' · GST: '+BIZ.gst+'</div></div></div>'+
+    '<div class="hd"><img src="'+LOGO+'"><div><div class="co">'+BIZ.name+'</div><div class="mt">'+BIZ.addr+'<br>Phone: '+BIZ.phone+'</div></div></div>'+
     '<div style="display:flex;justify-content:space-between;margin-top:14px"><div><div class="mt">BILL TO</div><div style="font-size:17px;font-weight:800">'+esc(g.name)+'</div>'+(g.contact?'<div class="mt">'+esc(g.contact)+'</div>':'')+'<div class="mt">Branches: '+g.members.map(function(k){return esc(custName(k));}).join(", ")+'</div></div>'+
     '<div style="text-align:right"><div style="font-size:20px;font-weight:800;color:#1E3A8A">PAYMENT STATEMENT</div><div class="mt">'+stNo+'<br>'+d+'</div></div></div>'+
     '<table><tr><th>#</th><th>Branch</th><th>Invoice</th><th>Date</th><th style="text-align:center">Boxes</th><th style="text-align:right">Amount</th></tr>'+rows+'</table>'+
@@ -973,7 +974,7 @@ function statementHtml(g,list,stNo,total){
     '<a class="paybtn" href="'+pay+'">Pay '+rupee(total)+'</a>'+
     '<div style="margin-top:8px;font-size:10px;color:#64748B">Button not opening your UPI app? <a href="'+payPageUrl(total,stNo)+'" style="color:#1D4ED8">Tap here</a></div></div>'+
     '<div class="mt" style="margin-top:12px">Bank: '+BIZ.bank+' · A/C: '+BIZ.acc+' · IFSC: '+BIZ.ifsc+' · UPI: '+BIZ.upi+'</div>'+
-    '<div class="mt" style="margin-top:6px">This statement combines the GST invoices listed above (each issued separately per branch). Please pay the total in one payment and mention '+stNo+'.</div>'+
+    '<div class="mt" style="margin-top:6px">This statement combines the invoices listed above (each issued separately per branch). Please pay the total in one payment and mention '+stNo+'.</div>'+
     '<div style="text-align:right;margin-top:24px">For '+BIZ.name+'<br><br><b>'+BIZ.signatory+'</b><br>Authorized Signatory</div></body></html>';}
 function buildHtmlPdf(html){
   return Promise.all(PDFLIBS.map(loadScript)).then(function(){return new Promise(function(res,rej){
@@ -1177,7 +1178,7 @@ function openCustomers(){
   var rows=custList.map(function(c,i){
     var num=defaultNum(c.key,c.last);
     var hay=[c.company,c.contact||"",num].concat(c.phones||[]).concat(linkedGroup(c)).join(" ").toLowerCase();
-    return '<div class="crow" data-s="'+esc(hay)+'"><button class="cn" onclick="custDetail('+i+')"><div class="nm" style="font-size:15px">'+esc(c.company)+'</div><div style="font-size:12px;color:var(--mute)">'+(c.contact?esc(c.contact)+' · ':'')+esc(num)+' · '+(c.count?c.count+' order'+(c.count!=1?'s':''):'new — no orders yet')+'</div>'+(priceOf(c.key)?'<div style="font-size:12px;color:#0D9488;font-weight:800">💰 '+money(priceOf(c.key).perBottle)+'/bottle incl. GST'+(is250(custProduct(c.key))?' · <span style="color:#C2410C">250 ml</span>':'')+'</div>':'<div style="font-size:12px;color:#C2410C;font-weight:700">💰 No price set</div>')+'</button>'+
+    return '<div class="crow" data-s="'+esc(hay)+'"><button class="cn" onclick="custDetail('+i+')"><div class="nm" style="font-size:15px">'+esc(c.company)+'</div><div style="font-size:12px;color:var(--mute)">'+(c.contact?esc(c.contact)+' · ':'')+esc(num)+' · '+(c.count?c.count+' order'+(c.count!=1?'s':''):'new — no orders yet')+'</div>'+(priceOf(c.key)?'<div style="font-size:12px;color:#0D9488;font-weight:800">💰 '+money(priceOf(c.key).perBottle)+'/bottle'+(is250(custProduct(c.key))?' · <span style="color:#C2410C">250 ml</span>':'')+'</div>':'<div style="font-size:12px;color:#C2410C;font-weight:700">💰 No price set</div>')+'</button>'+
       '<button class="sm b-green" style="flex:0 0 auto;min-width:0;padding:9px 12px" onclick="dialIdx('+i+')">📞 Call</button></div>';
   }).join("");
   var q=window._custQ||"";
@@ -1222,7 +1223,7 @@ function priceEditor(key,company){var p=prices[key]||{};var has=+p.perBottle>0;
   return '<div style="background:#F0FDFA;border:1px solid #99F6E4;border-radius:12px;padding:12px;margin:10px 0">'+
     '<label style="margin-top:0">🧴 Bottle size for this customer</label><select id="pbProd" onchange="pbCalc()" style="width:100%;padding:11px;border:1px solid var(--line);border-radius:10px;font-size:15px;font-weight:700;background:#fff;margin-bottom:6px">'+
       '<option value="'+PROD200+'"'+(is250(p.product)?'':' selected')+'>200 ml — 48 bottles per box</option><option value="'+PROD250+'"'+(is250(p.product)?' selected':'')+'>250 ml — 35 bottles per box</option></select>'+
-    '<label style="margin-top:0">💰 Price per bottle (₹, incl. 5% GST)</label>'+
+    '<label style="margin-top:0">💰 Price per bottle (₹, final price)</label>'+
     '<input id="pbVal" type="number" step="0.01" min="0" inputmode="decimal" value="'+(has?p.perBottle:'')+'" placeholder="e.g. 4.50" oninput="pbCalc()">'+
     '<div id="pbCalc" style="font-size:13px;color:#0F766E;font-weight:700;margin-top:6px"></div>'+
     '<div id="pbMsg" style="display:none;font-size:12px;font-weight:700;margin-top:6px"></div>'+
@@ -1230,7 +1231,7 @@ function priceEditor(key,company){var p=prices[key]||{};var has=+p.perBottle>0;
     (has&&p.updatedAt?'<div style="font-size:11px;color:var(--mute);margin-top:4px">Last changed '+fmt(p.updatedAt)+'</div>':'')+
   '</div>';}
 function pbCalc(){var v=+($("pbVal").value||0),el=$("pbCalc");if(!el)return;if(!(v>0)){el.textContent="";return;}
-  var bp=bottlesIn($("pbProd")?$("pbProd").value:PROD200),box=v*bp;el.innerHTML="= "+money(box)+" per box of "+bp+" bottles (incl. 5% GST)<br><span style=\"font-weight:600;color:var(--mute)\">Before GST: "+money(v/1.05)+" per bottle · "+money(box/1.05)+" per box</span>";}
+  var bp=bottlesIn($("pbProd")?$("pbProd").value:PROD200),box=v*bp;el.innerHTML="= "+money(box)+" per box of "+bp+" bottles";}
 function savePrice(key,company){var v=Math.round((+($("pbVal").value||0))*100)/100,m=$("pbMsg");m.style.display="block";
   if(!(v>0)){m.style.color="var(--red)";m.textContent="Enter the price per bottle, e.g. 4.50";return;}
   m.style.color="var(--mute)";m.textContent="Saving…";
@@ -1339,24 +1340,23 @@ function openInvoice(id){
   var same=!o.company||!c0.company||coKey(c0.company)===coKey(o.company);
   var c={company:o.company||c0.company,addr:same?c0.addr:"",gstin:same?c0.gstin:"",rate:c0.rate,gstPct:c0.gstPct};
   var pct=c.gstPct||5;var preset=(pct==5||pct==9||pct==18)?String(pct):"custom";
-  var prefillTotal=c.rate?Math.round(c.rate*o.boxes*(1+pct/100)):"";
+  var prefillTotal=c.rate?Math.round(c.rate*o.boxes*(1+(c.gstPct===0?0:pct)/100)):"";
   var pp=priceOf(coKey(o.company)),is250o=false,priceNote="",prodO=productOf(o);
-  if(pp&&!is250o){prefillTotal=orderPriceTotal(o);priceNote='💰 Filled from '+money(pp.perBottle)+'/bottle (incl. GST) × '+bottlesIn(prodO)+' bottles × '+o.boxes+' box'+(o.boxes>1?'es':'')+' ('+esc(prodO)+'). You can change it.';}
+  if(pp&&!is250o){prefillTotal=orderPriceTotal(o);priceNote='💰 Filled from '+money(pp.perBottle)+'/bottle × '+bottlesIn(prodO)+' bottles × '+o.boxes+' box'+(o.boxes>1?'es':'')+' ('+esc(prodO)+'). You can change it.';}
   else if(pp&&is250o){priceNote='💰 This is a 250 ml order — the saved price is for 200 ml bottles, so enter the total yourself.';}
   if(!(pp&&!is250o)&&o.invoiceSent&&o.invTotal){prefillTotal=o.invTotal;}
   var opts=['5','9','18'].map(function(p){return '<option value="'+p+'" '+(preset===p?'selected':'')+'>'+p+'%</option>';}).join("")+'<option value="custom" '+(preset==="custom"?'selected':'')+'>Custom</option>';
   var h='<h3>Invoice — '+esc(o.company)+'</h3><div style="font-size:12px;color:var(--mute)">Details saved once, reused next time.</div>'+
     '<label>Company name</label><input id="iName" value="'+esc(c.company||o.company||"")+'">'+
     '<label>Address</label><input id="iAddr" value="'+esc(c.addr||"")+'" placeholder="Billing address">'+
-    '<label>Customer GSTIN (optional)</label><input id="iGst" value="'+esc(c.gstin||"")+'" placeholder="GSTIN">'+
-    '<label>GST rate</label><select id="iGstSel" onchange="onGstChange('+o.boxes+')">'+opts+'</select>'+
+    '<input type="hidden" id="iGst" value=""><input type="hidden" id="iGstSel" value="0">'+
     '<div id="iCustomWrap" style="display:'+(preset==="custom"?"block":"none")+'"><label>Custom GST %</label><input id="iGstCustom" type="number" value="'+(preset==="custom"?pct:"")+'" oninput="calcInv('+o.boxes+')"></div>'+
-    '<label>Total amount (₹, incl. GST)</label><input id="iTotal" type="number" value="'+prefillTotal+'" placeholder="Enter total you will charge" oninput="calcInv('+o.boxes+')">'+
+    '<label>Total amount (₹, final value)</label><input id="iTotal" type="number" value="'+prefillTotal+'" placeholder="Enter total you will charge" oninput="calcInv('+o.boxes+')">'+
     (priceNote?'<div style="font-size:12px;color:#0F766E;font-weight:700;margin-top:4px">'+priceNote+'</div>':(pp?'':'<div style="font-size:12px;color:var(--mute);margin-top:4px">Tip: set this customer\'s price per bottle in Customers to fill this in automatically.</div>'))+
     '<div class="totbox">'+
       '<div class="l"><span>'+o.boxes+' box'+(o.boxes>1?'es':'')+' — price/box</span><span id="iBox">₹0</span></div>'+
-      '<div class="l"><span>Taxable value</span><span id="iBase">₹0</span></div>'+
-      '<div class="l"><span id="iGstv">GST 5%: ₹0</span><span></span></div>'+
+      '<div class="l" style="display:none"><span>Taxable value</span><span id="iBase">₹0</span></div>'+
+      '<div class="l" style="display:none"><span id="iGstv"></span><span></span></div>'+
       '<div class="l big"><span>Total</span><span id="iGrand">₹0</span></div>'+
     '</div>'+
     '<button class="save" onclick="previewInvoice(\''+id+'\')">Preview invoice</button>'+
@@ -1373,7 +1373,7 @@ function buildInv(id){
   var t=calcInv(o.boxes);if(!(+($("iTotal").value||0))){alert("Please enter the total amount.");return null;}
   var m={};for(var k in o)m[k]=o[k];
   m.invCompany=$("iName").value.trim();m.invAddr=$("iAddr").value.trim();m.invGstin=$("iGst").value.trim();
-  m.invRate=t.boxPrice;m.invBase=t.base;m.invGst=t.gst;m.invTotal=t.grand;m.invGstPct=t.pct;
+  m.invRate=t.boxPrice;m.invBase=t.base;m.invGst=t.gst;m.invTotal=t.grand;m.invGstPct=t.pct;m.invNoGst=(t.pct===0);
   m.invItem=productOf(o);m.invNo=(o.invoiceSent&&o.invNo)?o.invNo:("INV-"+invNext);m._newNo=!(o.invoiceSent&&o.invNo);m.invDate=new Date().toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"});return m;
 }
 function previewInvoice(id){
@@ -1389,7 +1389,7 @@ function confirmSend(id){
   db.collection("customers").doc(phoneKey(m.phone)).set({company:m.invCompany,phone:m.phone,addr:m.invAddr,gstin:m.invGstin,rate:m.invRate,gstPct:m.invGstPct,updatedAt:Date.now()}).catch(function(){});
   if(m._newNo&&!m._numbered){var b=document.querySelector('#sheet .save');if(b){b.disabled=true;b.textContent="Sending…";}
     takeInvNo().then(function(n){m.invNo="INV-"+n;m._numbered=true;confirmSend(id);}).catch(function(){if(b){b.disabled=false;b.textContent="Send invoice to customer";}alert("Could not get the invoice number. Check internet and try again.");});return;}
-  db.collection("orders").doc(id).update({invoiceSent:true,invNo:m.invNo,invDate:m.invDate,invCompany:m.invCompany,invAddr:m.invAddr,invGstin:m.invGstin,invRate:m.invRate,invBase:m.invBase,invGst:m.invGst,invTotal:m.invTotal,invGstPct:m.invGstPct,invItem:m.invItem||PROD200,invoiceSentAt:Date.now()})
+  db.collection("orders").doc(id).update({invoiceSent:true,invNo:m.invNo,invDate:m.invDate,invCompany:m.invCompany,invAddr:m.invAddr,invGstin:m.invGstin,invRate:m.invRate,invBase:m.invBase,invGst:m.invGst,invTotal:m.invTotal,invGstPct:m.invGstPct,invNoGst:!!m.invNoGst,invItem:m.invItem||PROD200,invoiceSentAt:Date.now()})
     .then(function(){var oo=findOrder(id);if(oo&&oo.byOwner){setTimeout(function(){openWa(id,"invoice");},700);}else closeSheet();}).catch(function(){alert("Could not send. Check internet.");});
 }
 </script>
