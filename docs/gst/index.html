@@ -300,8 +300,12 @@ function isGstInv(o){if(!(o.completed&&o.invoiceSent&&(+o.invTotal>0)))return fa
 function custName(o){return String(o.invCompany||o.company||"").trim();}
 function gstinOf(o){var g=gstNos[coKey(custName(o))];if(g)return String(g.gstin||"").trim();return String(o.invGstin||"").trim();}
 // one invoice's GST figures — CGST and SGST are half the rate each, unless IGST was entered
-function gstRow(o){var rate=(o.invGstPct!=null&&o.invGstPct!=="")?+o.invGstPct:5,taxable=r2(o.invBase!=null?o.invBase:(+o.invTotal/(1+rate/100)));
-  var igst=+o.gstIgst>0?r2(o.gstIgst):0,half=igst?0:r2(taxable*rate/200);
+// The invoice amount always includes GST. Invoices sent without GST are counted at 5%:
+// taxable = amount ÷ 1.05 (whole rupees), the rest is GST, split equally into CGST and SGST.
+function gstRow(o){var value=r2(o.invTotal),noGst=!!o.invNoGst||o.invGstPct===0||o.invGstPct==="0";
+  var rate=noGst?(+o.gstRatePct||5):((o.invGstPct!=null&&o.invGstPct!=="")?+o.invGstPct:5);
+  var taxable=(noGst||o.invBase==null)?Math.round(value/(1+rate/100)):r2(o.invBase);
+  var igst=+o.gstIgst>0?r2(o.gstIgst):0,half=igst?0:r2((value-taxable)/2);
   return {o:o,date:invDateOf(o),no:o.invNo||"",name:custName(o),gstin:gstinOf(o),value:r2(o.invTotal),rate:rate,taxable:taxable,igst:igst,cgst:half,sgst:half};}
 function monthRows(k){return allOrders.filter(function(o){return isGstInv(o)&&monthKey(invDateOf(o))===k;}).map(gstRow)
   .sort(function(a,b){var x=invNum(a.o),y=invNum(b.o);if(x!==y)return x-y;return a.date-b.date;});}
@@ -408,14 +412,15 @@ function editInv(id){var o=byId(id);if(!o)return;var r=gstRow(o);
     '<div id="eCalc" style="margin-top:10px;background:#F8FAFC;border-radius:10px;padding:10px;font-size:13px"></div>'+
     '<button class="save" style="background:#1D4ED8" onclick="saveInvEdit(\''+id+'\')">💾 Save changes</button><button class="cancel" onclick="closeSheet()">Cancel</button>';
   $("scrim").classList.add("open");editCalc();}
-function editCalc(quiet){var v=r2($("eVal").value),rt=+$("eRate").value||0,base=r2(v/(1+rt/100)),ig=r2($("eIgst").value),half=ig>0?0:r2(base*rt/200),full=r2(base*rt/100);
+function editCalc(quiet){var v=r2($("eVal").value),rt=+$("eRate").value||0,base=Math.round(v/(1+rt/100)),ig=r2($("eIgst").value),half=ig>0?0:r2((v-base)/2),full=r2(v-base);
   if(!quiet)$("eCalc").innerHTML='Taxable value: <b>'+money(base)+'</b><br>'+(ig>0?'IGST: <b>'+money(ig)+'</b> · CGST and SGST: <b>₹0</b>':'Central tax (CGST): <b>'+money(half)+'</b> · State tax (SGST): <b>'+money(half)+'</b>');
   return {v:v,rt:rt,base:base,ig:ig,full:full};}
 function saveInvEdit(id){var o=byId(id);if(!o)return;var t=editCalc(true),name=$("eName").value.trim(),gst=$("eGst").value.trim().toUpperCase().replace(/\s+/g,""),dv=$("eDate").value;
   if(!name){alert("Please enter the customer name.");return;}if(!(t.v>0)){alert("Please enter the invoice value.");return;}if(!dv){alert("Please choose the invoice date.");return;}
   var p=dv.split("-"),d=new Date(+p[0],+p[1]-1,+p[2]),boxes=+o.boxes||0;
   var upd={invDate:d.toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"}),invCompany:name,invTotal:t.v,invBase:t.base,invGst:r2(t.v-t.base),invGstPct:t.rt,
-    invGstin:gst,gstIgst:t.ig>0?t.ig:0,gstEditedAt:Date.now()};
+    invGstin:gst,gstIgst:t.ig>0?t.ig:0,gstRatePct:t.rt,gstEditedAt:Date.now()};
+  if(o.invNoGst){delete upd.invGstPct;delete upd.invBase;delete upd.invGst;} // the customer's invoice stays without GST
   if(boxes>0)upd.invRate=r2(t.base/boxes);
   var jobs=[db.collection("orders").doc(id).update(upd)];
   var oldKey=coKey(custName(o)),newKey=coKey(name),prev=gstNos[newKey];
@@ -469,7 +474,7 @@ function addInv(mk){var now=new Date(),d=now;
       '<label>Customer address</label><input id="aAddr" placeholder="Optional"></details>'+
     '<button class="save" style="background:#047857" onclick="saveNewInv()">💾 Add invoice</button><button class="cancel" onclick="closeSheet()">Cancel</button>';
   $("scrim").classList.add("open");}
-function addCalc(){var v=r2($("aVal").value),rt=+$("aRate").value||0,base=r2(v/(1+rt/100)),ig=r2($("aIgst").value),half=ig>0?0:r2(base*rt/200);
+function addCalc(){var v=r2($("aVal").value),rt=+$("aRate").value||0,base=Math.round(v/(1+rt/100)),ig=r2($("aIgst").value),half=ig>0?0:r2((v-base)/2);
   if(v>0)$("aCalc").innerHTML='Taxable value: <b>'+money(base)+'</b><br>'+(ig>0?'IGST: <b>'+money(ig)+'</b> · CGST and SGST: <b>₹0</b>':'Central tax (CGST): <b>'+money(half)+'</b> · State tax (SGST): <b>'+money(half)+'</b>');
   return {v:v,rt:rt,base:base,ig:ig};}
 function saveNewInv(){var t=addCalc(),name=$("aName").value.trim(),gst=$("aGst").value.trim().toUpperCase().replace(/\s+/g,""),dv=$("aDate").value;
@@ -515,12 +520,12 @@ function buildMonthXlsx(k){var rows=monthRows(k),X=window.XLSX,ws={},R=0;
     put(r,0,{t:"n",v:xSerial(x.date),z:"dd-mmm-yyyy"});put(r,1,{t:"s",v:x.no});put(r,2,{t:"s",v:x.name});put(r,3,{t:"s",v:x.gstin||""});
     put(r,4,{t:"n",v:x.value,z:M});put(r,5,{t:"n",v:x.rate/100,z:"0.0%"});put(r,6,{t:"n",v:x.taxable,z:M});
     if(x.igst)put(r,7,{t:"n",v:x.igst,z:M});
-    put(r,8,{t:"n",v:x.cgst,f:"IF(N(H"+n+")>0,0,ROUND(G"+n+"*F"+n+"/2,2))",z:M});
-    put(r,9,{t:"n",v:x.sgst,f:"IF(N(H"+n+")>0,0,ROUND(G"+n+"*F"+n+"/2,2))",z:M});});
+    put(r,8,{t:"n",v:x.cgst,f:"IF(N(H"+n+")>0,0,ROUND((E"+n+"-G"+n+")/2,2))",z:M});
+    put(r,9,{t:"n",v:x.sgst,f:"IF(N(H"+n+")>0,0,ROUND((E"+n+"-G"+n+")/2,2))",z:M});});
   var tr=3+rows.length,s=sums(rows),last=tr;
   put(tr,2,{t:"s",v:"Total"});
   [[4,"E",s.value],[6,"G",s.taxable],[7,"H",s.igst],[8,"I",s.cgst],[9,"J",s.sgst]].forEach(function(a){put(tr,a[0],{t:"n",v:a[2],f:"SUM("+a[1]+"4:"+a[1]+last+")",z:M});});
-  put(tr+2,0,{t:"s",v:"CGST and SGST are each half the tax rate (2.5% at 5%) of the taxable value. If IGST is entered for an invoice, its CGST and SGST are 0."});
+  put(tr+2,0,{t:"s",v:"Invoice value includes 5% GST. Taxable value = invoice value ÷ 1.05 (whole rupees); the GST (invoice value − taxable value) is split equally: CGST 2.5% + SGST 2.5%. If IGST is entered, CGST and SGST are 0."});
   ws["!ref"]=X.utils.encode_range({s:{r:0,c:0},e:{r:tr+2,c:9}});
   ws["!cols"]=[14,15,28,18,17,12,18,12,19,18].map(function(w){return {wch:w};});
   ws["!merges"]=[{s:{r:0,c:0},e:{r:0,c:9}}];
