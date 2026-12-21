@@ -282,7 +282,8 @@ function openStoredPdf(dataURL,filename){
 var trips=[],showOld=false,callDefs={},orderPhones={};
 // call numbers come from the owner app: the customer's default call number, else the order's phone
 db.collection("callDefaults").onSnapshot(function(s){callDefs={};s.docs.forEach(function(d){callDefs[d.id]=d.data();});draw();},function(){});
-function loadPhones(){var t=trips[0];if(!t)return;(t.stops||[]).forEach(function(s){(s.ids||[]).forEach(function(id){if(orderPhones[id]!==undefined)return;orderPhones[id]="";
+function loadPhones(){trips.filter(function(t){return isToday(t.sentAt);}).forEach(function(t){loadTripPhones(t);});}
+function loadTripPhones(t){(t.stops||[]).forEach(function(s){(s.ids||[]).forEach(function(id){if(orderPhones[id]!==undefined)return;orderPhones[id]="";
   db.collection("orders").doc(id).get().then(function(d){orderPhones[id]=(d.exists&&(d.data().phone||""))||"";draw();}).catch(function(){});});});}
 function callNo(s){var c=callDefs[s.key]||callDefs[coKey(s.name||"")];var n=(c&&c.number)||"";
   if(!n)(s.ids||[]).some(function(id){if(orderPhones[id]){n=orderPhones[id];return true;}return false;});return String(n).replace(/[^0-9+]/g,"");}
@@ -293,12 +294,26 @@ function navUrl(s){var d=stopDest(s);return d?"https://www.google.com/maps/dir/?
 function letter(i){return i<25?String.fromCharCode(66+i):String(i+2);}
 db.collection("counters").doc("driverTrips").onSnapshot(function(d){$("conn").style.display="none";trips=(d.exists&&d.data().trips)||[];draw();loadPhones();},
   function(){$("conn").textContent="Could not connect. Check internet.";});
-function draw(){var t=trips[0];
-  if(!t){$("trip").innerHTML='<div class="empty" style="padding:30px 10px">No trip yet.<br>When the supplier sends a delivery trip, it appears here with Google Maps directions.</div>';$("older").innerHTML="";return;}
-  $("trip").innerHTML=tripHtml(t,0,true);
-  var old=trips.slice(1);
-  $("older").innerHTML=old.length?'<button class="sm b-out" style="width:100%;margin-top:14px" onclick="showOld=!showOld;draw()">'+(showOld?'Hide':'Show')+' earlier trips ('+old.length+')</button>'+
-    (showOld?old.map(function(x,i){return tripHtml(x,i+1,false);}).join(""):""):"";}
+var dTab="cur";
+function dayKey(ts){var d=new Date(ts);return d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate();}
+function isToday(ts){return dayKey(ts)===dayKey(Date.now());}
+function dTabs(nc,np){function t(k,l,n){var on=dTab===k;return '<button onclick="dTab=\''+k+'\';draw()" style="flex:1;border:0;border-radius:10px;padding:11px 6px;font-size:14px;font-weight:800;background:'+(on?'#1D4ED8':'transparent')+';color:'+(on?'#fff':'var(--mute)')+'">'+l+' ('+n+')</button>';}
+  return '<div style="display:flex;gap:6px;background:#E2E8F0;border-radius:12px;padding:4px;margin:0 0 12px">'+t("cur","🚚 Current",nc)+t("past","✅ Past",np)+'</div>';}
+// Current = trips sent today; from the next day they move to Past automatically
+function draw(){var cur=trips.filter(function(t){return isToday(t.sentAt);}),past=trips.filter(function(t){return !isToday(t.sentAt);});
+  var head=dTabs(cur.length,past.length);
+  if(dTab==="cur"){
+    $("trip").innerHTML=head+(cur.length?cur.map(function(t,i){return tripHtml(t,i,true);}).join(""):
+      '<div class="empty" style="padding:30px 10px">No trip today yet.<br>When the supplier sends a delivery trip, it appears here with Google Maps directions.<br><br>Earlier deliveries are in <b>✅ Past</b>.</div>');
+    $("older").innerHTML="";return;}
+  var byDay={},days=[];past.forEach(function(t){var k=dayKey(t.sentAt);if(!byDay[k]){byDay[k]=[];days.push(k);}byDay[k].push(t);});
+  $("trip").innerHTML=head+(days.length?days.map(function(k){var ts=byDay[k][0].sentAt,st=[];byDay[k].forEach(function(t){st=st.concat(t.stops||[]);});
+      var done=st.filter(function(x){return x.done;}).length,boxes=st.filter(function(x){return x.done;}).reduce(function(a,x){return a+(+x.boxes||0);},0);
+      return '<div class="h" style="margin-top:14px">'+new Date(ts).toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short",year:"numeric"})+
+        ' · '+done+'/'+st.length+' delivered · '+boxes+' boxes</div>'+byDay[k].map(function(t,i){return tripHtml(t,i,false);}).join("");}).join(""):
+    '<div class="empty" style="padding:30px 10px">No past deliveries yet.</div>');
+  $("older").innerHTML="";}
+setInterval(function(){var k=dayKey(Date.now());if(window._dk&&window._dk!==k)draw();window._dk=k;},60000);
 function tripHtml(t,ti,cur){var stops=t.stops||[],done=stops.filter(function(s){return s.done;}).length,boxes=stops.reduce(function(a,s){return a+(+s.boxes||0);},0);
   var parts=(t.parts||[]).map(function(p,i){var u=i===0?String(p.url).replace(/&origin=[^&]*/,""):p.url;return '<a class="save" style="display:block;text-align:center;text-decoration:none;background:#047857;margin-top:8px" href="'+u+'">🧭 '+
     ((t.parts.length>1)?'Part '+(i+1)+' in Google Maps ('+p.label+')':'Start route in Google Maps')+'</a>';}).join("");
@@ -310,24 +325,24 @@ function tripHtml(t,ti,cur){var stops=t.stops||[],done=stops.filter(function(s){
       '<div style="flex:1;min-width:0"><b style="font-size:16px'+(s.done?';text-decoration:line-through':'')+'">'+esc(s.name)+'</b>'+
         (s.big?' <span class="pill" style="background:#F97316;color:#fff">250 ML</span>':'')+
         '<div style="font-size:13px;color:var(--mute)">'+(+s.boxes||0)+' box'+((+s.boxes||0)===1?'':'es')+(s.product?' · '+esc(s.product):'')+'</div>'+
-        (s.done?'<div style="font-size:12px;color:#16A34A;font-weight:700">Delivered '+fmt(s.doneAt)+'</div>':'')+
+        (s.done?'<div style="font-size:12px;color:#16A34A;font-weight:700">Delivered '+fmt(s.doneAt)+'</div>':(cur?'':'<div style="font-size:12px;color:#C2410C;font-weight:700">Not delivered</div>'))+
         '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">'+
           '<a class="sm b-blue" style="flex:1;min-width:0;text-decoration:none;text-align:center" href="'+navUrl(s)+'">📍 Navigate</a>'+
           (callNo(s)?'<button class="sm b-green" style="flex:1;min-width:0" onclick="dial(\''+callNo(s)+'\')">📞 Call</button>':'')+
-          (cur?(s.done?'<button class="sm b-out" style="flex:1;min-width:0" onclick="markStop('+i+',false)">↩ Undo</button>':
-            '<button class="sm" style="flex:1;min-width:0;background:#16A34A;color:#fff" onclick="markStop('+i+',true)">✅ Delivered</button>'):'')+
+          (cur?(s.done?'<button class="sm b-out" style="flex:1;min-width:0" onclick="markStop(\''+t.id+'\','+i+',false)">↩ Undo</button>':
+            '<button class="sm" style="flex:1;min-width:0;background:#16A34A;color:#fff" onclick="markStop(\''+t.id+'\','+i+',true)">✅ Delivered</button>'):'')+
         '</div></div></div>';}).join("");
   return '<div class="card" style="margin-top:'+(ti?'12':'0')+'px'+(cur?';border:2px solid #1D4ED8':'')+'">'+
-    '<div style="display:flex;justify-content:space-between;align-items:center"><div><b style="font-size:17px">'+(cur?'🚚 Today\'s trip':'Trip')+'</b>'+
+    '<div style="display:flex;justify-content:space-between;align-items:center"><div><b style="font-size:17px">'+(cur?'🚚 Today\'s trip'+(ti?' '+(ti+1):''):'Trip')+'</b>'+
     '<div style="font-size:12px;color:var(--mute)">Sent '+fmt(t.sentAt)+' · '+stops.length+' stop'+(stops.length===1?'':'s')+' · '+boxes+' boxes</div></div>'+
     '<div style="font-weight:800;color:'+(done===stops.length?'#16A34A':'#1D4ED8')+'">'+done+'/'+stops.length+' done</div></div>'+
     (cur?parts:'')+'<div style="margin-top:10px">'+list+'</div></div>';}
 // mark one stop delivered (also marks those orders delivered for the supplier)
-function markStop(i,on){var t=trips[0];if(!t)return;var s=(t.stops||[])[i];if(!s)return;
+function markStop(tid,i,on){var t=null;trips.forEach(function(x){if(x.id===tid)t=x;});if(!t)return;var s=(t.stops||[])[i];if(!s)return;
   if(on&&!confirm("Mark "+s.name+" ("+(+s.boxes||0)+" boxes) as delivered?"))return;
   if(!on&&!confirm("Undo delivered for "+s.name+"?"))return;
   var ref=db.collection("counters").doc("driverTrips"),now=Date.now();
-  db.runTransaction(function(tx){return tx.get(ref).then(function(d){var all=(d.exists&&d.data().trips)||[];var x=all[0];if(!x||x.id!==t.id)throw new Error("changed");
+  db.runTransaction(function(tx){return tx.get(ref).then(function(d){var all=(d.exists&&d.data().trips)||[],x=null;all.forEach(function(y){if(y.id===tid)x=y;});if(!x)throw new Error("gone");
       x.stops[i].done=on;x.stops[i].doneAt=on?now:null;tx.update(ref,{trips:all,updatedAt:now});});})
   .then(function(){return Promise.all((s.ids||[]).map(function(id){return db.collection("supplierOrders").doc(id).update(on?{supDelivered:true,supDeliveredAt:now,deliveredBy:"driver"}:{supDelivered:false,supDeliveredAt:null,deliveredBy:null});}));})
   .catch(function(){alert("Could not update. Check internet and try again.");});}
