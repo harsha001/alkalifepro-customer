@@ -279,13 +279,19 @@ function openStoredPdf(dataURL,filename){
   try{var p=dataURL.split(",");var bin=atob(p[1]);var arr=new Uint8Array(bin.length);for(var k=0;k<bin.length;k++)arr[k]=bin.charCodeAt(k);var blob=new Blob([arr],{type:"application/pdf"});var url=URL.createObjectURL(blob);var w=window.open(url,"_blank");if(!w)window.location.href=url;}catch(e){try{window.open(dataURL,"_blank");}catch(e2){alert("Could not open the PDF.");}}
 }
 
-var trips=[],showOld=false;
+var trips=[],showOld=false,callDefs={},orderPhones={};
+// call numbers come from the owner app: the customer's default call number, else the order's phone
+db.collection("callDefaults").onSnapshot(function(s){callDefs={};s.docs.forEach(function(d){callDefs[d.id]=d.data();});draw();},function(){});
+function loadPhones(){var t=trips[0];if(!t)return;(t.stops||[]).forEach(function(s){(s.ids||[]).forEach(function(id){if(orderPhones[id]!==undefined)return;orderPhones[id]="";
+  db.collection("orders").doc(id).get().then(function(d){orderPhones[id]=(d.exists&&(d.data().phone||""))||"";draw();}).catch(function(){});});});}
+function callNo(s){var c=callDefs[s.key]||callDefs[coKey(s.name||"")];var n=(c&&c.number)||"";
+  if(!n)(s.ids||[]).some(function(id){if(orderPhones[id]){n=orderPhones[id];return true;}return false;});return String(n).replace(/[^0-9+]/g,"");}
 function enc(v){return encodeURIComponent(v);}
 function stopDest(s){return (s.lat&&s.lng)?(+s.lat).toFixed(6)+","+(+s.lng).toFixed(6):(s.text||"");}
 // Google Maps directions straight to one stop (falls back to the saved map link)
 function navUrl(s){var d=stopDest(s);return d?"https://www.google.com/maps/dir/?api=1&destination="+enc(d)+"&travelmode=driving":mapsLink(s.addr||"");}
 function letter(i){return i<25?String.fromCharCode(66+i):String(i+2);}
-db.collection("counters").doc("driverTrips").onSnapshot(function(d){$("conn").style.display="none";trips=(d.exists&&d.data().trips)||[];draw();},
+db.collection("counters").doc("driverTrips").onSnapshot(function(d){$("conn").style.display="none";trips=(d.exists&&d.data().trips)||[];draw();loadPhones();},
   function(){$("conn").textContent="Could not connect. Check internet.";});
 function draw(){var t=trips[0];
   if(!t){$("trip").innerHTML='<div class="empty" style="padding:30px 10px">No trip yet.<br>When the supplier sends a delivery trip, it appears here with Google Maps directions.</div>';$("older").innerHTML="";return;}
@@ -307,7 +313,7 @@ function tripHtml(t,ti,cur){var stops=t.stops||[],done=stops.filter(function(s){
         (s.done?'<div style="font-size:12px;color:#16A34A;font-weight:700">Delivered '+fmt(s.doneAt)+'</div>':'')+
         '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">'+
           '<a class="sm b-blue" style="flex:1;min-width:0;text-decoration:none;text-align:center" href="'+navUrl(s)+'">📍 Navigate</a>'+
-          (s.contact?'<a class="sm b-green" style="flex:1;min-width:0;text-decoration:none;text-align:center" href="tel:'+esc(s.contact)+'">📞 Call</a>':'')+
+          (callNo(s)?'<button class="sm b-green" style="flex:1;min-width:0" onclick="dial(\''+callNo(s)+'\')">📞 Call</button>':'')+
           (cur?(s.done?'<button class="sm b-out" style="flex:1;min-width:0" onclick="markStop('+i+',false)">↩ Undo</button>':
             '<button class="sm" style="flex:1;min-width:0;background:#16A34A;color:#fff" onclick="markStop('+i+',true)">✅ Delivered</button>'):'')+
         '</div></div></div>';}).join("");

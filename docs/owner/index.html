@@ -415,7 +415,7 @@ function sendTripToDriver(){var t=window._lastTrip;if(!t||!t.seq.length)return;
   var trip={id:"t"+Date.now(),sentAt:Date.now(),start:{label:ROUTE_START.label,lat:ROUTE_START.lat,lng:ROUTE_START.lng},
     parts:t.parts.map(function(p){return {url:p.url,label:L(p.from)+(p.to>p.from?"–"+L(p.to):"")};}),
     stops:t.seq.map(function(x){var s=x.s;return {key:s.key,name:s.name,boxes:+s.boxes||0,big:!!s.big,product:s.product||"",addr:s.addr||"",lat:x.ll?x.ll.lat:null,lng:x.ll?x.ll.lng:null,
-      text:x.text||"",ids:s.ids||[],contact:s.contact||"",done:false};})};
+      text:x.text||"",ids:s.ids||[],done:false};})};
   var ref=db.collection("counters").doc("driverTrips");
   db.runTransaction(function(tx){return tx.get(ref).then(function(d){var all=(d.exists&&d.data().trips)||[];all.unshift(trip);tx.set(ref,{trips:all.slice(0,10),sentAt:trip.sentAt,updatedAt:trip.sentAt});});})
   .then(function(){alert("✓ Trip sent to the driver ("+trip.stops.length+" stops).");}).catch(function(){alert("Could not send. Check internet.");});}
