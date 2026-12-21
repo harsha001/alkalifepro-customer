@@ -326,7 +326,15 @@ function parseLL(s){s=String(s||"");try{s=decodeURIComponent(s);}catch(e){}
   for(var i=0;i<pats.length;i++){var m=s.match(pats[i]);if(m){var a=+m[1],b=+m[2];if(a>6&&a<37&&b>68&&b<98)return {lat:a,lng:b};}}return null;}
 function geoKey(l){var h=5381;for(var i=0;i<l.length;i++){h=(((h<<5)+h)+l.charCodeAt(i))>>>0;}return "g"+h.toString(16)+"_"+l.length;}
 function watchGeo(){watchStart();if(geoOn)return;geoOn=true;
-  db.collection("geoCache").onSnapshot(function(s){s.docs.forEach(function(d){geoCache[d.id]=d.data();});if(window._routeOpen&&!window._routeResult)drawRoutePick();},function(){});}
+  db.collection("geoCache").onSnapshot(function(s){s.docs.forEach(function(d){geoCache[d.id]=d.data();});var first=!window._geoReady;window._geoReady=true;
+    if(first)geoWarm();if(window._routeOpen&&!window._routeResult)drawRoutePick();},function(){window._geoReady=true;geoWarm();});
+  // watchdog: if the phone stops answering, release the waiting links so "Try again" appears
+  setInterval(function(){var ks=Object.keys(geoPend).filter(function(k){return geoPend[k]!=="__start__";});if(!ks.length){window._geoLastAns=Date.now();return;}
+    if(Date.now()-(window._geoLastAns||Date.now())>90000){ks.forEach(function(k){var a=geoPend[k];delete geoPend[k];geoCache[k]={link:a,failed:true,local:true,v:3};});window._geoLastAns=Date.now();
+      if(window._routeOpen&&!window._routeResult)drawRoutePick();}},5000);}
+// start reading short links as soon as the app opens (Android), so pins are ready before the route is opened
+if(window.AndroidApp&&AndroidApp.resolveLink){setTimeout(function(){try{watchGeo();}catch(e){}},3000);setTimeout(function(){try{geoWarm();}catch(e){}},12000);setTimeout(function(){try{geoWarm();}catch(e){}},45000);}
+function geoWarm(){if(!window._geoReady||!(window.AndroidApp&&AndroidApp.resolveLink))return;try{routeAll().forEach(function(s){resolveStop(s.addr);});}catch(e){}}
 // the place name / address inside a Google Maps address, used when no exact pin is found
 function placeText(u){u=String(u||"");var m=u.match(/\/maps\/place\/([^\/@?]+)/)||u.match(/[?&](?:q|query)=([^&#]+)/);if(!m)return "";
   var t="";try{t=decodeURIComponent(m[1].replace(/\+/g," "));}catch(e){t=m[1].replace(/\+/g," ");}t=t.trim();
@@ -340,14 +348,16 @@ function stopState(addr){var a=String(addr||"").trim();if(!a)return "none";if(st
   if(geoPend[geoKey(a)])return "finding";
   var android=!!(window.AndroidApp&&AndroidApp.resolveLink);
   if(g&&g.failed&&g.text)return "linktext";
+  if(g&&g.local)return "failed";
   if(g&&g.failed&&(g.v>=3||!android))return android?"failed":"nopin";
   return android?"finding":"nopin";}
 function geoRetry(a){var k=geoKey(a);delete routeTried[k];if(geoCache[k])geoCache[k].v=0;resolveStop(a,true);drawRoutePick();}
-function resolveStop(addr,force){var a=String(addr||"").trim();if(!isLink(a)||stopLL(a))return;var k=geoKey(a),g=geoCache[k];
+function resolveStop(addr,force){var a=String(addr||"").trim();if(!isLink(a)||stopLL(a))return;if(!window._geoReady&&!force)return;var k=geoKey(a),g=geoCache[k];
   if(geoPend[k]||routeTried[k]||!(window.AndroidApp&&AndroidApp.resolveLink))return;
   if(!force&&g&&g.failed&&g.v>=3)return; // already tried with the newest reader
+  if(!Object.keys(geoPend).length)window._geoLastAns=Date.now();
   geoPend[k]=a;routeTried[k]=1;try{AndroidApp.resolveLink(k,a);}catch(e){delete geoPend[k];}}
-window.__linkResolved=function(k,url,lat,lng){var a=geoPend[k];delete geoPend[k];if(!a)return;
+window.__linkResolved=function(k,url,lat,lng){window._geoLastAns=Date.now();var a=geoPend[k];delete geoPend[k];if(!a)return;
   if(a==="__start__"){if(k!==window._startPend||!$("stRes"))return;var sl=(lat&&lng)?{lat:+lat,lng:+lng}:parseLL(url);
     if(sl)showStart(sl,$("stLink").value.trim());else $("stRes").innerHTML='<span style="color:var(--red)">Couldn\'t find a pin in that link. In Google Maps, long-press the exact spot, then Share → Copy link, and paste that.</span>';return;}
   var ll=(lat&&lng)?{lat:+lat,lng:+lng}:parseLL(url);
@@ -375,7 +385,7 @@ function routeDayLbl(v){if(!v)return "";var p=v.split("-"),d=new Date(+p[0],+p[1
 function routeOpenSheet(){$("scrim").classList.add("open");}
 function openRoute(){watchGeo();window._routeOpen=true;window._routeResult=false;
   var stops=routeAll(),t=todayYmd(),any=false;
-  stops.forEach(function(s){if(routeSel[s.key])any=true;resolveStop(s.addr);});
+  stops.forEach(function(s){if(routeSel[s.key])any=true;});geoWarm();
   if(!any)stops.forEach(function(s){if(s.date===t&&s.addr)routeSel[s.key]=true;});
   drawRoutePick();routeOpenSheet();$("sheet").scrollTop=0;}
 function closeRoute(){window._routeOpen=false;$("scrim").classList.remove("open");}
@@ -384,7 +394,7 @@ function routeTickWhere(mode){var t=todayYmd();routeSel={};routeAll().forEach(fu
 function routeCount(){var n=Object.keys(routeSel).length,b=$("rtBtn");if(b){b.textContent=n?("📋 Show list for "+n+" customer"+(n>1?"s":"")):"📋 Show list";b.disabled=!n;}}
 function drawRoutePick(){if(!$("sheet"))return;var stops=routeAll(),t=todayYmd();
   var nToday=stops.filter(function(s){return s.date===t&&s.addr;}).length;
-  var stTxt={ok:'<span style="color:#047857;font-weight:700">📍 Map pin ready</span>',finding:'<span style="color:#B45309;font-weight:700">⏳ Reading map link…</span>',
+  var stTxt={ok:'<span style="color:#047857;font-weight:700">📍 Map pin ready</span>',finding:'<span style="color:#B45309;font-weight:700">⏳ Reading map link… ('+Math.max(1,Object.keys(geoPend).length)+' in line, about 30 sec each)</span>',
     nopin:'<span style="color:#C2410C;font-weight:700">⚠ Short map link — open the Delivery route once in the Android app to read it</span>',
     failed:'<span style="color:#C2410C;font-weight:700">⚠ Couldn\'t find the pin in this map link</span>',
     linktext:'<span style="color:#B45309;font-weight:700">📝 Address from map link (no exact pin) — included, placed last</span>',

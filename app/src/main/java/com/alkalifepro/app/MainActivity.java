@@ -228,6 +228,13 @@ public class MainActivity extends Activity {
                     String u = r.getUrl().toString();
                     return !(u.startsWith("http://") || u.startsWith("https://")); // never jump to another app
                 }
+                @Override
+                public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) {
+                    // the hidden map page crashed: drop it without taking the app down
+                    try { ((android.view.ViewGroup) v.getParent()).removeView(v); } catch (Throwable t) { }
+                    try { v.destroy(); } catch (Throwable t) { }
+                    return true;
+                }
             });
             android.view.ViewGroup root = (android.view.ViewGroup) web.getParent();
             root.addView(g, 0, new android.view.ViewGroup.LayoutParams(800, 800)); // behind the app, never visible
