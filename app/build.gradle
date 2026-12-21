@@ -45,6 +45,10 @@ android {
             dimension "role"
             applicationId "com.alkalifepro.gst"
         }
+        driver {
+            dimension "role"
+            applicationId "com.alkalifepro.driver"
+        }
     }
 
     buildTypes {
