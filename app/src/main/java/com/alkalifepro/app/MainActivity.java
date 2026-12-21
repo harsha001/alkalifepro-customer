@@ -39,6 +39,15 @@ public class MainActivity extends Activity {
         web.setWebChromeClient(new WebChromeClient() {
             @Override
             public void onGeolocationPermissionsShowPrompt(String origin, android.webkit.GeolocationPermissions.Callback callback) {
+                // ask Android for location the first time a page wants it (delivery route / share location)
+                if (Build.VERSION.SDK_INT >= 23
+                        && checkSelfPermission("android.permission.ACCESS_FINE_LOCATION") != PackageManager.PERMISSION_GRANTED
+                        && checkSelfPermission("android.permission.ACCESS_COARSE_LOCATION") != PackageManager.PERMISSION_GRANTED) {
+                    geoOrigin = origin; geoCallback = callback;
+                    try { requestPermissions(new String[]{"android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_COARSE_LOCATION"}, 20003); }
+                    catch (Exception e) { callback.invoke(origin, false, false); geoCallback = null; }
+                    return;
+                }
                 callback.invoke(origin, true, false);
             }
             @Override
@@ -188,6 +197,20 @@ public class MainActivity extends Activity {
                         android.widget.Toast.LENGTH_LONG).show();
                 }
             });
+        }
+    }
+
+    private String geoOrigin = null;
+    private android.webkit.GeolocationPermissions.Callback geoCallback = null;
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == 20003 && geoCallback != null) {
+            boolean ok = false;
+            for (int r : grantResults) if (r == PackageManager.PERMISSION_GRANTED) ok = true;
+            try { geoCallback.invoke(geoOrigin, ok, false); } catch (Throwable t) { }
+            geoCallback = null;
         }
     }
 

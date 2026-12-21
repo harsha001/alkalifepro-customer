@@ -294,12 +294,11 @@ function draw(){var t=trips[0];
   $("older").innerHTML=old.length?'<button class="sm b-out" style="width:100%;margin-top:14px" onclick="showOld=!showOld;draw()">'+(showOld?'Hide':'Show')+' earlier trips ('+old.length+')</button>'+
     (showOld?old.map(function(x,i){return tripHtml(x,i+1,false);}).join(""):""):"";}
 function tripHtml(t,ti,cur){var stops=t.stops||[],done=stops.filter(function(s){return s.done;}).length,boxes=stops.reduce(function(a,s){return a+(+s.boxes||0);},0);
-  var parts=(t.parts||[]).map(function(p,i){return '<a class="save" style="display:block;text-align:center;text-decoration:none;background:#047857;margin-top:8px" href="'+p.url+'">🧭 '+
+  var parts=(t.parts||[]).map(function(p,i){var u=i===0?String(p.url).replace(/&origin=[^&]*/,""):p.url;return '<a class="save" style="display:block;text-align:center;text-decoration:none;background:#047857;margin-top:8px" href="'+u+'">🧭 '+
     ((t.parts.length>1)?'Part '+(i+1)+' in Google Maps ('+p.label+')':'Start route in Google Maps')+'</a>';}).join("");
   var badge=function(txt,bg){return '<div style="flex:0 0 32px;height:32px;border-radius:50%;background:'+bg+';color:#fff;font-weight:800;text-align:center;line-height:32px">'+txt+'</div>';};
   var list='<div style="display:flex;gap:10px;align-items:center;padding:10px 4px;border-bottom:1px solid var(--line)">'+badge("A","#047857")+
-      '<div style="flex:1"><b style="color:#047857">Start — '+esc((t.start&&t.start.label)||"Karmanghat")+'</b></div>'+
-      ((t.start&&t.start.lat)?'<a class="sm b-teal" style="flex:0 0 auto;text-decoration:none" href="https://www.google.com/maps?q='+t.start.lat+','+t.start.lng+'">📍</a>':'')+'</div>'+
+      '<div style="flex:1"><b style="color:#047857">Start — 📍 Your current location</b><div style="font-size:12px;color:var(--mute)">Google Maps starts from where you are now.</div></div></div>'+
     stops.map(function(s,i){return '<div style="display:flex;gap:10px;align-items:flex-start;padding:12px 4px;border-bottom:1px solid var(--line)'+(s.done?';opacity:.55':'')+'">'+
       badge(s.done?"✓":letter(i),s.done?"#16A34A":"#DC2626")+
       '<div style="flex:1;min-width:0"><b style="font-size:16px'+(s.done?';text-decoration:line-through':'')+'">'+esc(s.name)+'</b>'+
