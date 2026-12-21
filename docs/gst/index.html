@@ -296,7 +296,17 @@ function monthName(k){var p=k.split("-");return MONTHS[+p[1]-1]+" "+p[0];}
 function invNum(o){var m=String(o.invNo||"").match(/(\d+)\s*$/);return m?+m[1]:1e9;}
 // only payments received in the Alkalife account go to GST (plus invoices added here by hand)
 var GST_MODE="To Alkalife a/c";
-function isGstInv(o){if(!(o.completed&&o.invoiceSent&&(+o.invTotal>0)))return false;return !!o.gstOnly||o.payMode===GST_MODE;}
+function isGstInv(o){if(!(o.completed&&o.invoiceSent&&(+o.invTotal>0))||o.gstExcluded)return false;return !!o.gstOnly||o.payMode===GST_MODE;}
+// GST register numbering, separate from the main invoices: INV-36, 37, ... (counters/gstInvoice)
+var GST_START=36,gstRef=db.collection("counters").doc("gstInvoice"),gstAssigning=false;
+function gstLabel(o){return o.gstLabel||(o.gstNo?"INV-"+o.gstNo:"…");}
+function assignGstNos(){if(gstAssigning||!loaded)return;
+  var todo=allOrders.filter(function(o){return isGstInv(o)&&!o.gstNo&&!o.gstLabel;})
+    .sort(function(a,b){var d=invDateOf(a)-invDateOf(b);if(d)return d;return invNum(a)-invNum(b);});
+  if(!todo.length)return;gstAssigning=true;
+  todo.reduce(function(p,o){return p.then(function(){return db.runTransaction(function(tx){return tx.get(gstRef).then(function(d){var n=d.exists&&+(d.data()||{}).next;n=n&&n>=GST_START?n:GST_START;
+      tx.set(gstRef,{next:n+1,updatedAt:Date.now()});return n;});}).then(function(n){o.gstNo=n;return db.collection("orders").doc(o.id).update({gstNo:n,gstNoAt:Date.now()});});});},Promise.resolve())
+  .then(function(){gstAssigning=false;draw();}).catch(function(){gstAssigning=false;});}
 function custName(o){return String(o.invCompany||o.company||"").trim();}
 function gstinOf(o){var g=gstNos[coKey(custName(o))];if(g)return String(g.gstin||"").trim();return String(o.invGstin||"").trim();}
 // one invoice's GST figures — CGST and SGST are half the rate each, unless IGST was entered
@@ -306,12 +316,12 @@ function gstRow(o){var value=r2(o.invTotal),noGst=!!o.invNoGst||o.invGstPct===0|
   var rate=noGst?(+o.gstRatePct||5):((o.invGstPct!=null&&o.invGstPct!=="")?+o.invGstPct:5);
   var taxable=(noGst||o.invBase==null)?Math.round(value/(1+rate/100)):r2(o.invBase);
   var igst=+o.gstIgst>0?r2(o.gstIgst):0,half=igst?0:r2((value-taxable)/2);
-  return {o:o,date:invDateOf(o),no:o.invNo||"",name:custName(o),gstin:gstinOf(o),value:r2(o.invTotal),rate:rate,taxable:taxable,igst:igst,cgst:half,sgst:half};}
+  return {o:o,date:invDateOf(o),no:gstLabel(o),name:custName(o),gstin:gstinOf(o),value:r2(o.invTotal),rate:rate,taxable:taxable,igst:igst,cgst:half,sgst:half};}
 function monthRows(k){return allOrders.filter(function(o){return isGstInv(o)&&monthKey(invDateOf(o))===k;}).map(gstRow)
-  .sort(function(a,b){var x=invNum(a.o),y=invNum(b.o);if(x!==y)return x-y;return a.date-b.date;});}
+  .sort(function(a,b){var x=+a.o.gstNo||1e9,y=+b.o.gstNo||1e9;if(x!==y)return x-y;return a.date-b.date;});}
 function sums(rows){var s={value:0,taxable:0,igst:0,cgst:0,sgst:0};rows.forEach(function(r){for(var k in s)s[k]+=r[k];});for(var k in s)s[k]=r2(s[k]);return s;}
 
-db.collection("orders").onSnapshot(function(snap){loaded=true;allOrders=snap.docs.map(function(d){var o=d.data();o.id=d.id;return o;});$("conn").style.display="none";draw();},
+db.collection("orders").onSnapshot(function(snap){loaded=true;allOrders=snap.docs.map(function(d){var o=d.data();o.id=d.id;return o;});$("conn").style.display="none";draw();assignGstNos();},
   function(){$("conn").textContent="Could not connect. Check internet.";});
 db.collection("gstNumbers").onSnapshot(function(snap){gstNos={};snap.docs.forEach(function(d){gstNos[d.id]=d.data();});draw();},function(){});
 
@@ -348,8 +358,8 @@ function drawMonth(){var k=curMonth,rows=monthRows(k),s=sums(rows);
         '<button class="sm b-out" onclick="shareInv(\''+o.id+'\')">📤 Share</button>'+
         '<button class="sm b-out" onclick="editInv(\''+o.id+'\')">✏️ Edit</button>'+
         '<button class="sm b-out" style="color:var(--red)" onclick="deleteInv(\''+o.id+'\')">🗑️ Delete</button></div></div>';}).join("");
-  var removed=allOrders.filter(function(o){return o.gstRemoved&&!o.invoiceSent&&o.gstRemoved.invDate&&monthKey(invDateOf(o.gstRemoved))===k;});
-  var remHtml=removed.length?'<div class="h" style="margin-top:16px">Deleted invoices</div>'+removed.map(function(o){var b=o.gstRemoved;
+  var removed=allOrders.filter(function(o){return o.gstExcluded&&monthKey(invDateOf(o))===k;});
+  var remHtml=removed.length?'<div class="h" style="margin-top:16px">Deleted invoices</div>'+removed.map(function(o){var b={invNo:o.gstPrevNo?"INV-"+o.gstPrevNo:(o.gstLabel||""),invCompany:custName(o),invTotal:o.invTotal,removedAt:o.gstExcludedAt};
     return '<div class="card" style="opacity:.8;display:flex;align-items:center;gap:10px"><div style="flex:1"><b style="text-decoration:line-through">'+esc(b.invNo||"")+'</b> · '+esc(b.invCompany||o.company||"")+
       '<div style="font-size:12px;color:var(--mute)">'+rupee(b.invTotal)+' · deleted '+fmt(b.removedAt)+'</div></div>'+
       '<button class="sm b-green" style="flex:none" onclick="restoreInv(\''+o.id+'\')">↩ Restore</button></div>';}).join(""):"";
@@ -367,7 +377,7 @@ function drawMonth(){var k=curMonth,rows=monthRows(k),s=sums(rows);
 
 // ----- invoice PDF -----
 function byId(id){for(var i=0;i<allOrders.length;i++)if(allOrders[i].id===id)return allOrders[i];return null;}
-function withGstin(o){var m={};for(var k in o)m[k]=o[k];m.invGstin=gstinOf(o);return m;}
+function withGstin(o){var m={};for(var k in o)m[k]=o[k];m.invGstin=gstinOf(o);if(o.gstNo||o.gstLabel)m.invNo=gstLabel(o);return m;}
 function viewInv(id){var o=byId(id);if(!o)return;o=withGstin(o);pdfBusy(true,"Preparing invoice PDF…");
   buildInvoicePdf(o).then(function(b64){pdfBusy(false);openStoredPdf("data:application/pdf;base64,"+b64,invFileName(o));}).catch(function(){pdfBusy(false);alert("Could not make the PDF. Check internet.");});}
 function shareInv(id){var o=byId(id);if(!o)return;o=withGstin(o);pdfBusy(true,"Preparing invoice PDF…");
@@ -431,29 +441,25 @@ function saveInvEdit(id){var o=byId(id);if(!o)return;var t=editCalc(true),name=$
 var NEWNO=/^INV-(\d+)$/;
 function newNum(no){var m=String(no||"").match(NEWNO);return (m&&+m[1]>=INV_START)?+m[1]:0;}
 var INV_START=36,invRef=db.collection("counters").doc("invoice");
-function deleteInv(id){var o=byId(id);if(!o)return;var n=newNum(o.invNo);
-  var later=n?allOrders.filter(function(x){return x.id!==id&&newNum(x.invNo)>n;}).sort(function(a,b){return newNum(a.invNo)-newNum(b.invNo);}):[];
-  var msg="Delete invoice "+(o.invNo||"")+" for "+custName(o)+" ("+rupee(o.invTotal)+")?";
-  if(later.length)msg+="\n\nThe later invoices move down by one:\n"+later.slice(0,6).map(function(x){return "• "+x.invNo+" → INV-"+(newNum(x.invNo)-1)+"  ("+custName(x)+")";}).join("\n")+(later.length>6?"\n• …and "+(later.length-6)+" more":"")+
-    "\n\nCustomers will see the new numbers in their app. PDFs already sent keep the old number.";
-  msg+="\n\nYou can restore it from 'Deleted invoices' (it then gets the next new number).";
+function deleteInv(id){var o=byId(id);if(!o)return;var n=+o.gstNo||0;
+  var later=n?allOrders.filter(function(x){return x.id!==id&&+x.gstNo>n&&!x.gstExcluded;}).sort(function(a,b){return a.gstNo-b.gstNo;}):[];
+  var msg="Remove "+gstLabel(o)+" ("+custName(o)+", "+rupee(o.invTotal)+") from the GST register?";
+  if(later.length)msg+="\n\nThe later GST numbers move down by one:\n"+later.slice(0,6).map(function(x){return "• INV-"+x.gstNo+" → INV-"+(x.gstNo-1)+"  ("+custName(x)+")";}).join("\n")+(later.length>6?"\n• …and "+(later.length-6)+" more":"");
+  msg+="\n\nThe customer's invoice and the owner app are not changed. You can restore it from 'Deleted invoices' (it then gets the next GST number).";
   if(!confirm(msg))return;
-  var b={};["invNo","invDate","invCompany","invAddr","invGstin","invRate","invBase","invGst","invTotal","invGstPct","invItem","invoiceSentAt","gstIgst"].forEach(function(k){if(o[k]!==undefined)b[k]=o[k];});b.removedAt=Date.now();
-  var jobs=[db.collection("orders").doc(id).update({invoiceSent:false,invNo:"",gstRemoved:b})];
-  later.forEach(function(x){jobs.push(db.collection("orders").doc(x.id).update({invNo:"INV-"+(newNum(x.invNo)-1),gstRenumberedAt:Date.now()}));});
-  if(n)jobs.push(db.runTransaction(function(tx){return tx.get(invRef).then(function(d){var nx=d.exists&&+(d.data()||{}).next;nx=nx&&nx>INV_START?nx-1:INV_START;tx.set(invRef,{next:nx,updatedAt:Date.now()});});}));
-  pdfBusy(true,"Deleting…");Promise.all(jobs).then(function(){pdfBusy(false);}).catch(function(){pdfBusy(false);alert("Could not finish deleting. Check internet and open the month again.");});}
-function restoreInv(id){var o=byId(id);if(!o||!o.gstRemoved)return;var b=o.gstRemoved;
-  if(!confirm("Restore the invoice for "+(b.invCompany||o.company)+" ("+rupee(b.invTotal)+")?\n\nIt gets the next new invoice number."))return;
-  db.runTransaction(function(tx){return tx.get(invRef).then(function(d){var n=d.exists&&+(d.data()||{}).next;n=n&&n>=INV_START?n:INV_START;tx.set(invRef,{next:n+1,updatedAt:Date.now()});return n;});})
-  .then(function(n){var u={};for(var k in b)if(k!=="removedAt")u[k]=b[k];u.invNo="INV-"+n;u.invoiceSent=true;u.gstRemoved=null;return db.collection("orders").doc(id).update(u);})
-  .catch(function(){alert("Could not restore. Check internet.");});}
+  var now=Date.now(),jobs=[db.collection("orders").doc(id).update({gstExcluded:true,gstExcludedAt:now,gstPrevNo:n||null,gstNo:null})];
+  later.forEach(function(x){jobs.push(db.collection("orders").doc(x.id).update({gstNo:x.gstNo-1,gstRenumberedAt:now}));});
+  if(n)jobs.push(db.runTransaction(function(tx){return tx.get(gstRef).then(function(d){var nx=d.exists&&+(d.data()||{}).next;nx=nx&&nx>GST_START?nx-1:GST_START;tx.set(gstRef,{next:nx,updatedAt:now});});}));
+  pdfBusy(true,"Removing…");Promise.all(jobs).then(function(){pdfBusy(false);}).catch(function(){pdfBusy(false);alert("Could not finish. Check internet and open the month again.");});}
+function restoreInv(id){var o=byId(id);if(!o||!o.gstExcluded)return;
+  if(!confirm("Put the invoice for "+custName(o)+" ("+rupee(o.invTotal)+") back in the GST register?\n\nIt gets the next GST number."))return;
+  db.collection("orders").doc(id).update({gstExcluded:false,gstNo:null,gstLabel:o.gstLabel||null}).catch(function(){alert("Could not restore. Check internet.");});}
 
 
 // ----- Add an invoice for an order made outside the apps -----
 function knownNames(){var seen={},out=[];allOrders.forEach(function(o){var n=custName(o);if(n&&!seen[n.toLowerCase()]){seen[n.toLowerCase()]=1;out.push(n);}});
   Object.keys(gstNos).forEach(function(k){var n=(gstNos[k]||{}).company;if(n&&!seen[n.toLowerCase()]){seen[n.toLowerCase()]=1;out.push(n);}});return out.sort();}
-var invNextGst=INV_START;invRef.onSnapshot(function(d){var n=d.exists&&+(d.data()||{}).next;invNextGst=n&&n>=INV_START?n:INV_START;var e=$("aNoHint");if(e)e.textContent="Automatic: INV-"+invNextGst;},function(){});
+var invNextGst=GST_START;gstRef.onSnapshot(function(d){var n=d.exists&&+(d.data()||{}).next;invNextGst=n&&n>=GST_START?n:GST_START;var e=$("aNoHint");if(e)e.textContent="Automatic: INV-"+invNextGst;},function(){});
 function addInv(mk){var now=new Date(),d=now;
   if(mk&&mk!==monthKey(now)){var p=mk.split("-");d=new Date(+p[0],+p[1],0);} // a past month: its last day
   $("sheet").innerHTML='<h3>➕ Add invoice</h3><div style="font-size:13px;color:var(--mute)">For an order made outside the apps. It goes into that month\'s list and Excel sheet. Owner, customer and supplier apps don\'t show it.</div>'+
@@ -487,8 +493,8 @@ function saveNewInv(){var t=addCalc(),name=$("aName").value.trim(),gst=$("aGst")
     invoiceSent:true,invoiceSentAt:now,invDate:d.toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"}),invCompany:name,invAddr:$("aAddr").value.trim(),invGstin:gst,
     invTotal:t.v,invBase:t.base,invGst:r2(t.v-t.base),invGstPct:t.rt,invRate:boxes>0?r2(t.base/boxes):t.base,invItem:$("aProd").value,gstIgst:t.ig>0?t.ig:0};
   var btn=document.querySelector("#sheet .save");if(btn){btn.disabled=true;btn.textContent="Adding…";}
-  var numP=own?Promise.resolve(ownNo):db.runTransaction(function(tx){return tx.get(invRef).then(function(x){var n=x.exists&&+(x.data()||{}).next;n=n&&n>=INV_START?n:INV_START;tx.set(invRef,{next:n+1,updatedAt:Date.now()});return "INV-"+n;});});
-  numP.then(function(no){doc.invNo=no;var jobs=[db.collection("orders").add(doc)];
+  var numP=own?Promise.resolve(ownNo):db.runTransaction(function(tx){return tx.get(gstRef).then(function(x){var n=x.exists&&+(x.data()||{}).next;n=n&&n>=GST_START?n:GST_START;tx.set(gstRef,{next:n+1,updatedAt:Date.now()});return n;});});
+  numP.then(function(no){if(own){doc.invNo=no;doc.gstLabel=no;}else{doc.invNo="INV-"+no;doc.gstNo=no;}var jobs=[db.collection("orders").add(doc)];
     if(gst&&gst!==((gstNos[coKey(name)]||{}).gstin||""))jobs.push(db.collection("gstNumbers").doc(coKey(name)).set({company:name,gstin:gst,updatedAt:Date.now()}));
     return Promise.all(jobs).then(function(){closeSheet();var k=monthKey(d);if(curMonth!==k)openMonth(k);});})
   .catch(function(){if(btn){btn.disabled=false;btn.textContent="💾 Add invoice";}alert("Could not add the invoice. Check internet.");});}
