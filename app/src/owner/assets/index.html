@@ -718,12 +718,17 @@ function toastMsg(t){var e=document.createElement("div");e.textContent=t;e.style
   document.body.appendChild(e);setTimeout(function(){try{document.body.removeChild(e);}catch(x){}},1800);}
 // ----- Profits: completed deliveries, by month. Cost: ₹5 per 200 ml bottle, ₹5.50 per 250 ml bottle -----
 var COST200=5,COST250=5.5,profMonth=null;
+db.collection("counters").doc("profitSettings").onSnapshot(function(d){var x=d.exists&&d.data();if(x){if(+x.c200>0)COST200=+x.c200;if(+x.c250>0)COST250=+x.c250;}
+  if($("scrim").classList.contains("open")&&window._profOpen)drawProfits();},function(){});
 var PMONTHS=["January","February","March","April","May","June","July","August","September","October","November","December"];
 function delivTs(o){var so=supOrders[o.id]||{};return o.supDeliveredAt||so.supDeliveredAt||o.completedAt||o.createdAt||0;}
-function profRow(o){var prod=productOf(o),big=is250(prod),bottles=(+o.boxes||0)*bottlesIn(prod),cost=Math.round(bottles*(big?COST250:COST200)*100)/100;
+function profRow(o){var prod=productOf(o),big=is250(prod),bottles=(+o.boxes||0)*bottlesIn(prod);
+  var cpb=(o.profCpb!=null&&o.profCpb!=="")?+o.profCpb:(big?COST250:COST200),extra=+o.profExtra||0,cost=Math.round((bottles*cpb+extra)*100)/100;
   var sale=(o.invoiceSent&&+o.invTotal>0)?+o.invTotal:orderPriceTotal(o),src=(o.invoiceSent&&+o.invTotal>0)?"invoice":(sale?"price":"");
+  if(o.profSale!=null&&o.profSale!==""){sale=+o.profSale;src="edited";}
   var profit=sale?Math.round((sale-cost)*100)/100:0;
-  return {o:o,ts:delivTs(o),name:o.company||"",boxes:+o.boxes||0,prod:prod,big:big,bottles:bottles,cost:cost,sale:sale,src:src,profit:profit,margin:sale?Math.round(profit/sale*1000)/10:0};}
+  return {o:o,ts:delivTs(o),name:o.company||"",boxes:+o.boxes||0,prod:prod,big:big,bottles:bottles,cpb:cpb,extra:extra,cost:cost,sale:sale,src:src,profit:profit,margin:sale?Math.round(profit/sale*1000)/10:0,
+    edited:(o.profSale!=null&&o.profSale!=="")||(o.profCpb!=null&&o.profCpb!=="")||extra>0||!!o.profNote};}
 function profRows(){return orders.filter(function(o){return o.completed;}).map(profRow);}
 function pmKey(ts){var d=new Date(ts);return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2);}
 function pmName(k){var p=k.split("-");return PMONTHS[+p[1]-1]+" "+p[0];}
@@ -732,12 +737,40 @@ function psum(rows){var s={sale:0,cost:0,profit:0,bottles:0,n:rows.length,missin
 function pBig(label,s,color){return '<div style="background:'+color+';color:#fff;border-radius:16px;padding:14px 16px;margin:6px 0 12px">'+
   '<div style="font-size:13px;font-weight:700;opacity:.9">'+label+'</div><div style="font-size:28px;font-weight:900">'+money(s.profit)+'</div>'+
   '<div style="font-size:12px;opacity:.95">Sales '+money(s.sale)+' − Cost '+money(s.cost)+' · Margin '+s.margin+'% · '+s.n+' deliver'+(s.n===1?'y':'ies')+' · '+s.bottles+' bottles</div></div>';}
-function openProfits(){profMonth=null;drawProfits();$("scrim").classList.add("open");}
+function openProfits(){profMonth=null;window._profOpen=true;drawProfits();$("scrim").classList.add("open");}
+// edit one delivery's profit figures
+function editProfit(id){var o=findOrder(id);if(!o)return;var r=profRow(o),auto=(o.invoiceSent&&+o.invTotal>0)?+o.invTotal:orderPriceTotal(o);window._profOpen=false;
+  $("sheet").innerHTML='<h3>✏️ Edit profit — '+esc(r.name)+'</h3><div style="font-size:12px;color:var(--mute)">'+r.boxes+' box'+(r.boxes===1?'':'es')+' · '+r.bottles+' bottles · '+esc(r.prod)+'</div>'+
+    '<label>Sale amount (₹)</label><input id="peSale" type="number" inputmode="decimal" step="0.01" value="'+(r.sale||"")+'" oninput="profCalc('+r.bottles+')">'+
+    '<div style="font-size:12px;color:var(--mute);margin-top:2px">Automatic: '+(auto?money(auto)+' ('+(o.invoiceSent&&+o.invTotal>0?'invoice':'price per bottle')+')':'not available')+'</div>'+
+    '<label>Cost per bottle (₹)</label><input id="peCpb" type="number" inputmode="decimal" step="0.01" value="'+r.cpb+'" oninput="profCalc('+r.bottles+')">'+
+    '<label>Extra expenses (₹) — transport, labour, etc.</label><input id="peExtra" type="number" inputmode="decimal" step="0.01" value="'+(r.extra||"")+'" placeholder="0" oninput="profCalc('+r.bottles+')">'+
+    '<label>Note</label><input id="peNote" value="'+esc(o.profNote||"")+'" placeholder="Optional">'+
+    '<div id="peCalc" style="margin-top:10px;background:#F8FAFC;border-radius:10px;padding:10px;font-size:14px"></div>'+
+    '<button class="save" style="background:#15803D" onclick="saveProfit(\''+id+'\')">💾 Save</button>'+
+    (r.edited?'<button class="cancel" style="color:var(--red)" onclick="resetProfit(\''+id+'\')">↺ Reset to automatic</button>':'')+
+    '<button class="cancel" onclick="window._profOpen=true;drawProfits()">‹ Back</button>';
+  profCalc(r.bottles);$("sheet").scrollTop=0;}
+function profCalc(bottles){var s=+$("peSale").value||0,c=+$("peCpb").value||0,e=+$("peExtra").value||0,cost=bottles*c+e,p=s-cost;
+  $("peCalc").innerHTML='Sale '+money(s)+' − Cost '+money(cost)+(e?' <span style="color:var(--mute);font-size:12px">('+bottles+' × ₹'+c+' + ₹'+e+')</span>':'')+'<br><b style="font-size:18px;color:'+(p>=0?'#15803D':'#DC2626')+'">Profit '+money(p)+'</b>'+(s?' · '+(Math.round(p/s*1000)/10)+'%':'');}
+function saveProfit(id){var s=$("peSale").value.trim(),c=$("peCpb").value.trim(),e=$("peExtra").value.trim(),o=findOrder(id),r=profRow(o);
+  var big=is250(productOf(o)),defC=big?COST250:COST200,auto=(o.invoiceSent&&+o.invTotal>0)?+o.invTotal:orderPriceTotal(o);
+  var u={profSale:(s!==""&&Math.abs(+s-auto)>0.001)?+s:null,profCpb:(c!==""&&Math.abs(+c-defC)>0.0001)?+c:null,profExtra:e!==""?+e:0,profNote:$("peNote").value.trim(),profEditedAt:Date.now()};
+  db.collection("orders").doc(id).update(u).then(function(){window._profOpen=true;drawProfits();}).catch(function(){alert("Could not save. Check internet.");});}
+function resetProfit(id){db.collection("orders").doc(id).update({profSale:null,profCpb:null,profExtra:0,profNote:""}).then(function(){window._profOpen=true;drawProfits();}).catch(function(){alert("Could not reset.");});}
+// default cost per bottle
+function editCosts(){window._profOpen=false;
+  $("sheet").innerHTML='<h3>⚙️ Bottle costs</h3><div style="font-size:12px;color:var(--mute)">Your cost per bottle. Used for every delivery that has no cost of its own.</div>'+
+    '<label>200 ml bottle (₹)</label><input id="c200" type="number" inputmode="decimal" step="0.01" value="'+COST200+'">'+
+    '<label>250 ml bottle (₹)</label><input id="c250" type="number" inputmode="decimal" step="0.01" value="'+COST250+'">'+
+    '<button class="save" style="background:#15803D" onclick="saveCosts()">💾 Save costs</button><button class="cancel" onclick="window._profOpen=true;drawProfits()">‹ Back</button>';}
+function saveCosts(){var a=+$("c200").value,b=+$("c250").value;if(!(a>0&&b>0)){alert("Enter both costs.");return;}
+  db.collection("counters").doc("profitSettings").set({c200:a,c250:b,updatedAt:Date.now()}).then(function(){COST200=a;COST250=b;window._profOpen=true;drawProfits();}).catch(function(){alert("Could not save. Check internet.");});}
 function drawProfits(){var rows=profRows();
   if(profMonth)return drawProfitMonth(rows);
   var by={};rows.forEach(function(r){var k=pmKey(r.ts);(by[k]=by[k]||[]).push(r);});
   var keys=Object.keys(by).sort().reverse(),all=psum(rows),now=pmKey(Date.now());
-  $("sheet").innerHTML='<h3>📈 Profits</h3><div style="font-size:12px;color:var(--mute)">Completed deliveries only. Cost: ₹5 per 200 ml bottle, ₹5.50 per 250 ml bottle. Sale = invoice amount (or the customer\'s price per bottle if no invoice).</div>'+
+  $("sheet").innerHTML='<h3>📈 Profits</h3><div style="font-size:12px;color:var(--mute)">Completed deliveries only. Cost: ₹'+COST200+' per 200 ml bottle, ₹'+COST250+' per 250 ml bottle. Sale = invoice amount (or the customer\'s price per bottle if no invoice). <a href="javascript:void 0" onclick="event.preventDefault();editCosts()" style="font-weight:800">⚙️ Change bottle costs</a></div>'+
     pBig("Total profit — all months",all,"#15803D")+
     (all.missing?'<div style="font-size:12px;color:#C2410C;font-weight:700;margin:-4px 0 10px">⚠ '+all.missing+' completed deliver'+(all.missing===1?'y has':'ies have')+' no invoice or price yet — not counted.</div>':'')+
     (keys.length?keys.map(function(k){var s=psum(by[k]),cur=k===now;
@@ -753,14 +786,16 @@ function drawProfitMonth(rows){var k=profMonth,list=rows.filter(function(r){retu
     '<h3 style="margin-top:10px">📈 '+pmName(k)+'</h3>'+pBig("Total profit — "+pmName(k),s,"#1D4ED8")+
     list.map(function(r){var d=new Date(r.ts);
       return '<div class="card" style="margin:8px 0;padding:12px">'+
-        '<div style="display:flex;justify-content:space-between;gap:8px"><div><b style="font-size:15px">'+esc(r.name)+'</b>'+(r.big?' <span class="pill" style="background:#F97316;color:#fff">250 ML</span>':'')+
+        '<div style="display:flex;justify-content:space-between;gap:8px"><div><b style="font-size:15px">'+esc(r.name)+'</b>'+(r.big?' <span class="pill" style="background:#F97316;color:#fff">250 ML</span>':'')+(r.edited?' <span class="pill" style="background:#EDE9FE;color:#6D28D9">✏️ edited</span>':'')+
           '<div style="font-size:12px;color:var(--mute)">🚚 Delivered '+d.toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short"})+' · '+r.boxes+' box'+(r.boxes===1?'':'es')+' · '+r.bottles+' bottles</div></div>'+
           '<div style="text-align:right"><div style="font-weight:900;font-size:17px;color:'+(!r.sale?'var(--mute)':(r.profit>=0?'#15803D':'#DC2626'))+'">'+(r.sale?money(r.profit):'—')+'</div>'+(r.sale?'<div style="font-size:11px;color:var(--mute)">'+r.margin+'% margin</div>':'')+'</div></div>'+
         (r.sale?'<div style="display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-size:13px;margin-top:8px;background:#F8FAFC;border-radius:10px;padding:8px 10px">'+
-          '<span style="color:var(--mute)">Sale ('+(r.src==="invoice"?'invoice '+esc(r.o.invNo||""):'price per bottle')+')</span><b style="text-align:right">'+money(r.sale)+'</b>'+
-          '<span style="color:var(--mute)">Cost ('+r.bottles+' × ₹'+(r.big?'5.50':'5')+')</span><b style="text-align:right">− '+money(r.cost)+'</b>'+
-          '<span style="font-weight:800">Profit</span><b style="text-align:right;color:'+(r.profit>=0?'#15803D':'#DC2626')+'">'+money(r.profit)+'</b></div>'
-        :'<div style="font-size:12px;color:#C2410C;font-weight:700;margin-top:6px">No invoice or price per bottle yet — set the price in Customers or send the invoice.</div>')+'</div>';}).join("")+
+          '<span style="color:var(--mute)">Sale ('+(r.src==="invoice"?'invoice '+esc(r.o.invNo||""):(r.src==="edited"?'edited':'price per bottle'))+')</span><b style="text-align:right">'+money(r.sale)+'</b>'+
+          '<span style="color:var(--mute)">Cost ('+r.bottles+' × ₹'+r.cpb+(r.extra?' + ₹'+r.extra+' extra':'')+')</span><b style="text-align:right">− '+money(r.cost)+'</b>'+
+          '<span style="font-weight:800">Profit</span><b style="text-align:right;color:'+(r.profit>=0?'#15803D':'#DC2626')+'">'+money(r.profit)+'</b></div>'+
+          (r.o.profNote?'<div style="font-size:12px;color:var(--mute);margin-top:6px">📝 '+esc(r.o.profNote)+'</div>':'')
+        :'<div style="font-size:12px;color:#C2410C;font-weight:700;margin-top:6px">No invoice or price per bottle yet — tap Edit to enter the sale amount.</div>')+
+        '<button class="sm b-out" style="width:100%;margin-top:8px" onclick="editProfit(\''+r.o.id+'\')">✏️ Edit</button></div>';}).join("")+
     (list.length?'':'<div class="empty">No completed deliveries in '+pmName(k)+'.</div>')+
     '<button class="cancel" onclick="profMonth=null;drawProfits()">‹ All months</button>';}
 function defAddr(key){return (addrDefaults[key]&&addrDefaults[key].address)||"";}
