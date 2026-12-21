@@ -603,6 +603,20 @@ function cpValue(){var m=$("cpMode")?$("cpMode").value:"none";
   if(m==="customer"){var c=String($("cpCust").value||"").replace(/[^0-9]/g,"");if(!/^[0-9]{10}$/.test(c))return {err:"This order has no 10-digit customer number. Choose Other number or Don't share."};return {mode:m,phone:c};}
   if(m==="other"){var o=String($("cpOther").value||"").replace(/[^0-9]/g,"");if(!/^[0-9]{10}$/.test(o))return {err:"Enter a 10-digit mobile number for the supplier, or choose Don't share."};return {mode:m,phone:o};}
   return {mode:"none",phone:""};}
+function locCheck(){var v=$("locIn").value.trim(),m=$("locMsg");if(!v){m.innerHTML="";return;}var ll=parseLL(v);
+  m.innerHTML=ll?'<span style="color:#047857;font-weight:700">✓ Exact pin found: '+ll.lat.toFixed(5)+', '+ll.lng.toFixed(5)+' · <a href="https://www.google.com/maps?q='+ll.lat+','+ll.lng+'">check in Maps</a></span>':
+    (/^https?:/i.test(v)?'<span style="color:#C2410C;font-weight:700">No pin numbers in this link (short link). It works, but the route needs to read it first. Coordinates are more exact.</span>':'<span style="color:#B45309">Address text — Google Maps can find it, but distance sorting needs a pin.</span>');}
+// save a customer's delivery location: their default, plus current orders and what the supplier sees
+function saveCustLoc(key,co){var v=$("locIn").value.trim(),m=$("locMsg");if(!v){m.innerHTML='<span style="color:var(--red)">Paste a link or coordinates first.</span>';return;}
+  var ll=parseLL(v);if(ll&&!/^https?:/i.test(v))v="https://www.google.com/maps?q="+ll.lat.toFixed(6)+","+ll.lng.toFixed(6);
+  var now=Date.now(),jobs=[db.collection("addrDefaults").doc(key).set({company:co,address:v,updatedAt:now})];
+  orders.forEach(function(o){if(o.completed||coKey(o.company)!==key)return;var so=supOrders[o.id];
+    jobs.push(db.collection("orders").doc(o.id).update({delivAddr:v}));
+    if(so&&!so.supDelivered&&!so.completed)jobs.push(db.collection("supplierOrders").doc(o.id).update({address:v,addrAt:now}));});
+  m.innerHTML="Saving…";
+  Promise.all(jobs).then(function(){m.innerHTML='<span style="color:#047857;font-weight:700">✓ Saved. Current orders and the supplier now use this location.</span>';
+    setTimeout(function(){try{custDetail(custList.findIndex(function(c){return c.key===key;}));}catch(e){}},1200);})
+  .catch(function(){m.innerHTML='<span style="color:var(--red)">Could not save. Check internet.</span>';});}
 function defAddr(key){return (addrDefaults[key]&&addrDefaults[key].address)||"";}
 function sendSupplier(id){setTimeout(function(){if($("cpMode"))cpNoteUpd();},0);var o=null;for(var i=0;i<orders.length;i++){if(orders[i].id===id){o=orders[i];break;}}if(!o)return;var so=supOrders[id];var k=coKey(o.company);
   if(so){var av=so.address||defAddr(k);var cq=esc(o.company).replace(/\x27/g,"");$("sheet").innerHTML='<h3>Supplier order</h3>'+supRows(o,so.product)+(is250(so.product)?'<div style="background:#F97316;color:#fff;font-weight:800;border-radius:10px;padding:8px 12px;margin-bottom:8px;text-align:center">⚠ 250 ML ORDER</div>':'')+
@@ -1158,9 +1172,16 @@ function custDetail(i){window._lastCust=i;
   var curDays=(reminderDays[c.key]&&reminderDays[c.key].days)||7;
   setTimeout(function(){if($("pbVal"))pbCalc();},0);
   var head='<h3>'+esc(c.company)+'</h3>'+numsUsed+
-    (function(){var a=String(defAddr(c.key)||"").trim();return '<div class="card" style="margin:10px 0;padding:12px;display:flex;align-items:center;gap:10px"><div style="flex:1;font-size:13px"><b>📍 Delivery location</b><br>'+
-      (a?'<span style="color:var(--mute);word-break:break-all">'+esc(a)+'</span>':'<span style="color:var(--mute)">Not saved yet — add it when sending an order to the supplier.</span>')+'</div>'+
-      (a?'<a class="sm b-teal" style="flex:0 0 auto;text-decoration:none" href="'+mapsLink(a)+'">📍 Open in Maps</a>':'')+'</div>';})()+
+    (function(){var a=String(defAddr(c.key)||"").trim(),pin=a&&typeof parseLL==="function"&&parseLL(a);
+      return '<div class="card" style="margin:10px 0;padding:12px"><div style="display:flex;align-items:center;gap:10px"><div style="flex:1;font-size:13px"><b>📍 Delivery location</b>'+
+        (a?(pin?' <span class="pill" style="background:#DCFCE7;color:#047857">Exact pin</span>':(/^https?:/i.test(a)?' <span class="pill" style="background:#FFEDD5;color:#C2410C">Short link</span>':''))+'<br><span style="color:var(--mute);word-break:break-all">'+esc(a)+'</span>':'<br><span style="color:var(--mute)">Not saved yet.</span>')+'</div>'+
+        (a?'<a class="sm b-teal" style="flex:0 0 auto;text-decoration:none" href="'+mapsLink(a)+'">📍 Open in Maps</a>':'')+'</div>'+
+        '<button class="sm b-out" style="width:100%;margin-top:10px" onclick="var e=$(\'locEdit\');e.style.display=e.style.display===\'none\'?\'block\':\'none\'">✏️ '+(a?'Edit':'Add')+' location</button>'+
+        '<div id="locEdit" style="display:none;margin-top:10px">'+
+          '<div style="font-size:12px;color:var(--mute);margin-bottom:6px"><b>Most exact:</b> in Google Maps, long-press the customer\'s door to drop a pin — the numbers at the top (like <b>17.3851, 78.4867</b>) — copy and paste them here. A full Google Maps link with the pin also works.</div>'+
+          '<input id="locIn" value="'+esc(a)+'" placeholder="17.3851, 78.4867  or  https://www.google.com/maps/…" oninput="locCheck()">'+
+          '<div id="locMsg" style="font-size:12px;margin-top:6px"></div>'+
+          '<button class="save" style="margin-top:8px;background:#047857" onclick="saveCustLoc(\''+c.key+'\',\''+esc(c.company).replace(/\'/g,"\\'")+'\')">💾 Save location</button></div></div>';})()+
     priceEditor(c.key,c.company)+linkEditor(c)+
     '<label>Default call number (set once)</label><input id="defNum" type="tel" value="'+esc(cur)+'" placeholder="Number you will call">'+
     '<div id="defSaved" style="display:none;font-size:12px;color:var(--green);font-weight:700;margin-top:6px">✓ Saved as default</div>'+
