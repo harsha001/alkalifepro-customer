@@ -955,6 +955,7 @@ function openLeads(){window._leadsOpen=true;
     return '<div class="card" style="margin-top:10px;padding:12px 14px"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">'+
       '<div><div class="nm" style="font-size:16px">'+esc(l.company)+'</div>'+
       '<div style="font-size:13px;color:var(--mute)">'+(l.contact?'👤 '+esc(l.contact)+'<br>':'')+'📱 '+esc(l.phone||"—")+'</div>'+
+      (l.createdAt?'<div style="font-size:12px;color:#1D4ED8;font-weight:700;margin-top:2px">📅 Added '+new Date(l.createdAt).toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short",year:"numeric"})+'</div>':'')+
       (l.notes?'<div style="font-size:12px;color:var(--text);margin-top:4px">📝 '+esc(l.notes)+'</div>':'')+'</div>'+
       '<span class="pill" style="background:'+st[3]+';color:'+st[2]+';white-space:nowrap">'+st[1]+'</span></div>'+
       '<div class="acts"><button class="sm b-green" onclick="leadToCustomer(\''+l.id+'\')">✅ Add to customers</button>'+
