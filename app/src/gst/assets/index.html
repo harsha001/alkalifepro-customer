@@ -326,19 +326,33 @@ db.collection("orders").onSnapshot(function(snap){loaded=true;allOrders=snap.doc
 db.collection("gstNumbers").onSnapshot(function(snap){gstNos={};snap.docs.forEach(function(d){gstNos[d.id]=d.data();});draw();},function(){});
 
 function draw(){if(curMonth)drawMonth();else drawHome();}
+// ----- Purchases (input GST): bills paid from the company account, GST included -----
+var purchases=[],purRef=db.collection("counters").doc("gstPurchases");
+purRef.onSnapshot(function(d){purchases=(d.exists&&d.data().items)||[];draw();},function(){});
+function purRow(p){var value=r2(p.value),rate=+p.rate||0,taxable=Math.round(value/(1+rate/100)),igst=+p.igst>0?r2(p.igst):0,half=igst?0:r2((value-taxable)/2);
+  var d=new Date(p.date);return {p:p,date:new Date(d.getFullYear(),d.getMonth(),d.getDate()),no:p.billNo||"",name:p.vendor||"",gstin:p.gstin||"",value:value,rate:rate,taxable:taxable,igst:igst,cgst:half,sgst:half};}
+function monthPurch(k){return purchases.map(purRow).filter(function(r){return monthKey(r.date)===k;}).sort(function(a,b){return a.date-b.date;});}
+function taxOf(s){return r2(s.igst+s.cgst+s.sgst);}
+function netBox(sa,pu){var out=taxOf(sa),inp=taxOf(pu),net=r2(out-inp);
+  return '<div style="background:'+(net>=0?'#1D4ED8':'#15803D')+';color:#fff;border-radius:16px;padding:14px 16px;margin:0 0 12px">'+
+    '<div style="font-size:13px;font-weight:700;opacity:.9">'+(net>=0?'Net GST payable':'Input credit left over (carry forward)')+'</div><div style="font-size:28px;font-weight:900">'+money(Math.abs(net))+'</div>'+
+    '<div style="font-size:12px;opacity:.95">Output GST on sales '+money(out)+' − Input GST on purchases '+money(inp)+'</div>'+
+    '<div style="font-size:12px;opacity:.95;margin-top:2px">CGST '+money(r2(sa.cgst-pu.cgst))+' · SGST '+money(r2(sa.sgst-pu.sgst))+' · IGST '+money(r2(sa.igst-pu.igst))+'</div></div>';}
 function drawHome(){var by={},now=new Date();by[monthKey(now)]=[];
   allOrders.forEach(function(o){if(isGstInv(o)){var k=monthKey(invDateOf(o));(by[k]=by[k]||[]).push(gstRow(o));}});
+  purchases.forEach(function(p){var k=monthKey(new Date(p.date));by[k]=by[k]||[];});
   var keys=Object.keys(by).sort().reverse();
-  $("months").innerHTML=keys.map(function(k){var rows=by[k],s=sums(rows),cur=k===monthKey(now);
+  $("months").innerHTML=keys.map(function(k){var rows=by[k],s=sums(rows),cur=k===monthKey(now),pu=monthPurch(k),ps=sums(pu),net=r2(taxOf(s)-taxOf(ps));
     return '<div class="card" style="cursor:pointer;display:flex;align-items:center;gap:12px'+(cur?';border:2px solid #1D4ED8':'')+'" onclick="openMonth(\''+k+'\')">'+
       '<div style="flex:0 0 52px;height:52px;border-radius:14px;background:'+(cur?'#1D4ED8':'#E0E7FF')+';color:'+(cur?'#fff':'#1D4ED8')+';text-align:center;font-weight:800;line-height:1.1;padding-top:8px">'+
         '<div style="font-size:18px">'+MONTHS[+k.split("-")[1]-1].slice(0,3)+'</div><div style="font-size:11px">'+k.split("-")[0]+'</div></div>'+
       '<div style="flex:1"><b style="font-size:17px">'+monthName(k)+'</b>'+(cur?' <span class="pill" style="background:#DBEAFE;color:#1D4ED8">This month</span>':'')+
-        '<div style="font-size:13px;color:var(--mute);margin-top:2px">'+rows.length+' invoice'+(rows.length===1?'':'s')+(rows.length?' · '+money(s.value)+' · GST '+money(s.igst+s.cgst+s.sgst):'')+'</div></div>'+
+        '<div style="font-size:13px;color:var(--mute);margin-top:2px">'+rows.length+' invoice'+(rows.length===1?'':'s')+(rows.length?' · '+money(s.value):'')+(pu.length?' · '+pu.length+' purchase'+(pu.length===1?'':'s'):'')+'</div>'+
+        ((rows.length||pu.length)?'<div style="font-size:13px;font-weight:800;color:'+(net>=0?'#1D4ED8':'#15803D')+'">'+(net>=0?'GST payable ':'Input credit ')+money(Math.abs(net))+'</div>':'')+'</div>'+
       '<div style="font-size:22px;color:var(--mute)">›</div></div>';}).join("");}
 function openMonth(k){curMonth=k;$("home").style.display="none";$("monthView").style.display="block";drawMonth();window.scrollTo(0,0);}
 function backHome(){curMonth=null;$("monthView").style.display="none";$("home").style.display="block";drawHome();window.scrollTo(0,0);}
-function drawMonth(){var k=curMonth,rows=monthRows(k),s=sums(rows);
+function drawMonth(){var k=curMonth,rows=monthRows(k),s=sums(rows),pu=monthPurch(k),ps=sums(pu);
   var pend=allOrders.filter(function(o){return o.completed&&!o.invoiceSent&&o.payMode===GST_MODE&&o.completedAt&&monthKey(new Date(o.completedAt))===k;});
   var nochoice=allOrders.filter(function(o){return o.completed&&!o.gstOnly&&o.invoiceSent&&!o.payMode&&o.completedAt&&monthKey(new Date(o.completedAt))===k;});
   var stat=function(l,v,c){return '<div style="flex:1;min-width:30%;background:#fff;border-radius:12px;padding:10px;text-align:center;box-shadow:0 1px 3px rgba(15,23,42,.07)"><div style="font-size:11px;color:var(--mute);font-weight:700">'+l+'</div><div style="font-weight:800;color:'+(c||'var(--text)')+'">'+v+'</div></div>';};
@@ -363,17 +377,71 @@ function drawMonth(){var k=curMonth,rows=monthRows(k),s=sums(rows);
     return '<div class="card" style="opacity:.8;display:flex;align-items:center;gap:10px"><div style="flex:1"><b style="text-decoration:line-through">'+esc(b.invNo||"")+'</b> · '+esc(b.invCompany||o.company||"")+
       '<div style="font-size:12px;color:var(--mute)">'+rupee(b.invTotal)+' · deleted '+fmt(b.removedAt)+'</div></div>'+
       '<button class="sm b-green" style="flex:none" onclick="restoreInv(\''+o.id+'\')">↩ Restore</button></div>';}).join(""):"";
+
+  var plist=pu.map(function(r){var p=r.p;
+    return '<div class="card" style="border-left:4px solid #15803D">'+
+      '<div style="display:flex;justify-content:space-between;gap:8px"><div><b style="font-size:16px">'+esc(r.name)+'</b><div style="font-size:12px;color:var(--mute)">'+
+        r.date.toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"})+(r.no?' · Bill '+esc(r.no):'')+'</div>'+
+        '<div style="font-size:12px;margin-top:2px">GST No: '+(r.gstin?'<b>'+esc(r.gstin)+'</b>':'<span style="color:var(--mute)">— not added</span>')+'</div></div>'+
+        '<div style="text-align:right"><b style="font-size:17px;color:#B91C1C">− '+money(r.value)+'</b><div style="font-size:11px;color:var(--mute)">incl. GST '+r.rate+'%</div></div></div>'+
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:2px 10px;font-size:13px;margin-top:8px;background:#F0FDF4;border-radius:10px;padding:8px 10px">'+
+        '<span style="color:var(--mute)">Taxable value</span><b style="text-align:right">'+money(r.taxable)+'</b>'+
+        (r.igst?'<span style="color:var(--mute)">Input IGST</span><b style="text-align:right;color:#15803D">'+money(r.igst)+'</b>':
+          '<span style="color:var(--mute)">Input CGST</span><b style="text-align:right;color:#15803D">'+money(r.cgst)+'</b><span style="color:var(--mute)">Input SGST</span><b style="text-align:right;color:#15803D">'+money(r.sgst)+'</b>')+'</div>'+
+      (p.note?'<div style="font-size:12px;color:var(--mute);margin-top:6px">📝 '+esc(p.note)+'</div>':'')+
+      '<div style="display:flex;gap:6px;margin-top:10px"><button class="sm b-out" onclick="editPurchase(\''+p.id+'\')">✏️ Edit</button>'+
+        '<button class="sm b-out" style="color:var(--red)" onclick="deletePurchase(\''+p.id+'\')">🗑️ Delete</button></div></div>';}).join("");
+  var purSection='<div class="h" style="margin-top:22px">Purchases — input GST (debit)</div>'+
+    '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">'+stat("Bills",pu.length)+stat("Paid",money(ps.value),"#B91C1C")+stat("Input GST",money(taxOf(ps)),"#15803D")+'</div>'+
+    '<button class="save" style="margin:0 0 4px;background:#B91C1C" onclick="editPurchase(null,\''+k+'\')">➖ Add purchase bill (debit)</button>'+
+    (plist||'<div class="empty">No purchase bills in '+monthName(k)+'.<br>Add bills you paid from the company account that include GST — their GST is your input credit.</div>');
   $("monthView").innerHTML='<button class="sm b-out" style="flex:none;min-width:0;padding:8px 14px;margin-bottom:10px" onclick="backHome()">‹ Months</button>'+
-    '<div class="h" style="margin-top:0">'+monthName(k)+'</div>'+
+    '<div class="h" style="margin-top:0">'+monthName(k)+'</div>'+netBox(s,ps)+
+    '<div style="font-size:12px;font-weight:800;color:var(--mute);margin:0 0 6px">SALES (OUTPUT GST)</div>'+
     '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">'+stat("Invoices",rows.length)+stat("Invoice value",money(s.value),"#1D4ED8")+stat("Taxable",money(s.taxable))+
       stat("CGST",money(s.cgst))+stat("SGST",money(s.sgst))+stat("IGST",money(s.igst),s.igst?"#C2410C":"")+'</div>'+
-    (rows.length?'<button class="save" style="margin:0 0 8px;background:#7C3AED" onclick="previewSheet()">👁️ Preview Excel sheet</button>'+
+    ((rows.length||pu.length)?'<button class="save" style="margin:0 0 8px;background:#7C3AED" onclick="previewSheet()">👁️ Preview Excel sheet</button>'+
       '<div style="display:flex;gap:8px"><button class="save" style="margin:0;background:#047857;flex:1" onclick="excelMonth(\'open\')">📊 Open Excel</button>'+
       '<button class="save" style="margin:0;background:#1D4ED8;flex:1" onclick="excelMonth(\'share\')">📤 Share Excel</button></div>':'')+
     (nochoice.length?'<div style="margin-top:10px;font-size:13px;color:#1D4ED8;font-weight:700">ℹ️ '+nochoice.length+' completed order'+(nochoice.length>1?'s':'')+' this month '+(nochoice.length>1?'have':'has')+' no final payment chosen yet: '+nochoice.map(function(o){return esc(o.company||"");}).join(", ")+'. In the owner app → Past orders, choose <b>To Alkalife a/c</b> to add it here.</div>':'')+
     (pend.length?'<div style="margin-top:10px;font-size:13px;color:#B45309;font-weight:700">⚠ '+pend.length+' order'+(pend.length>1?'s':'')+' paid to Alkalife a/c this month '+(pend.length>1?'have':'has')+' no invoice yet: '+pend.map(function(o){return esc(o.company||"");}).join(", ")+'. Send the invoice from the owner app and it will appear here.</div>':'')+
     '<button class="save" style="margin:12px 0 0;background:#047857" onclick="addInv(\''+k+'\')">➕ Add invoice</button>'+
-    '<div class="h" style="margin-top:16px">Invoices</div>'+(list||'<div class="empty">No completed invoices in '+monthName(k)+' yet.<br>They appear here when an order is completed with final payment <b>To Alkalife a/c</b>.</div>')+remHtml;}
+    '<div class="h" style="margin-top:16px">Invoices</div>'+(list||'<div class="empty">No completed invoices in '+monthName(k)+' yet.<br>They appear here when an order is completed with final payment <b>To Alkalife a/c</b>.</div>')+remHtml+purSection;}
+
+// ----- add / edit / delete a purchase bill -----
+function vendors(){var seen={},out=[];purchases.slice().reverse().forEach(function(p){var n=(p.vendor||"").trim();if(n&&!seen[n.toLowerCase()]){seen[n.toLowerCase()]=1;out.push(p);}});return out;}
+function editPurchase(id,mk){var p=null;purchases.forEach(function(x){if(x.id===id)p=x;});var d=p?new Date(p.date):new Date();
+  if(!p&&mk&&mk!==monthKey(new Date())){var q=mk.split("-");d=new Date(+q[0],+q[1],0);}
+  var lastRate=(purchases.length?purchases[purchases.length-1].rate:18)||18,rt=p?+p.rate:lastRate,vs=vendors();
+  $("sheet").innerHTML='<h3>'+(p?'✏️ Edit purchase bill':'➖ Add purchase bill (debit)')+'</h3><div style="font-size:13px;color:var(--mute)">A bill you paid from the company account. The GST in it is your input credit.</div>'+
+    '<label style="margin-top:12px">Bill date</label><input id="puDate" type="date" value="'+ymdOf(d)+'">'+
+    '<label>Vendor / supplier name</label><input id="puVen" list="puVens" value="'+esc(p?p.vendor:"")+'" placeholder="e.g. Bottle supplier" onchange="puFill()"><datalist id="puVens">'+vs.map(function(v){return '<option value="'+esc(v.vendor)+'">';}).join("")+'</datalist>'+
+    '<label>Vendor GST number</label><input id="puGst" value="'+esc(p?p.gstin:"")+'" placeholder="Optional" style="text-transform:uppercase">'+
+    '<label>Bill / invoice number</label><input id="puNo" value="'+esc(p?p.billNo:"")+'" placeholder="Optional">'+
+    '<label>Amount paid, incl. GST (₹)</label><input id="puVal" type="number" inputmode="decimal" step="0.01" value="'+(p?p.value:"")+'" placeholder="e.g. 11800" oninput="puCalc()">'+
+    '<label>GST rate</label><select id="puRate" onchange="puCalc()">'+[0,5,12,18,28].map(function(r){return '<option value="'+r+'"'+(r===rt?' selected':'')+'>'+r+'%</option>';}).join("")+'</select>'+
+    '<label>IGST (₹) — only if the vendor is in another state</label><input id="puIgst" type="number" inputmode="decimal" step="0.01" value="'+(p&&p.igst?p.igst:"")+'" placeholder="Leave blank for CGST + SGST" oninput="puCalc()">'+
+    '<button class="sm b-out" style="margin-top:6px;width:100%" onclick="var t=puCalc(true);$(\'puIgst\').value=t.tax;puCalc()">Fill IGST with the full GST</button>'+
+    '<label>Note</label><input id="puNote" value="'+esc(p?p.note||"":"")+'" placeholder="e.g. 5000 empty bottles, transport">'+
+    '<div id="puCalc" style="margin-top:10px;background:#F0FDF4;border-radius:10px;padding:10px;font-size:13px">Enter the amount to see the GST.</div>'+
+    '<button class="save" style="background:#B91C1C" onclick="savePurchase('+(p?'\''+p.id+'\'':'null')+')">💾 '+(p?'Save changes':'Add purchase bill')+'</button><button class="cancel" onclick="closeSheet()">Cancel</button>';
+  $("scrim").classList.add("open");puCalc();}
+function puFill(){var n=$("puVen").value.trim().toLowerCase();if($("puGst").value)return;vendors().forEach(function(v){if((v.vendor||"").toLowerCase()===n&&v.gstin){$("puGst").value=v.gstin;}});}
+function puCalc(quiet){var v=r2($("puVal").value),rt=+$("puRate").value||0,base=Math.round(v/(1+rt/100)),tax=r2(v-base),ig=r2($("puIgst").value),half=ig>0?0:r2(tax/2);
+  if(!quiet&&v>0)$("puCalc").innerHTML='Taxable value: <b>'+money(base)+'</b><br>'+(ig>0?'Input IGST: <b>'+money(ig)+'</b>':'Input CGST: <b>'+money(half)+'</b> · Input SGST: <b>'+money(half)+'</b>')+'<br>Input GST credit: <b style="color:#15803D">'+money(ig>0?ig:tax)+'</b>';
+  return {v:v,rt:rt,base:base,tax:tax,ig:ig};}
+function savePurchase(id){var t=puCalc(true),dv=$("puDate").value,ven=$("puVen").value.trim();
+  if(!ven){alert("Please enter the vendor name.");return;}if(!(t.v>0)){alert("Please enter the amount paid.");return;}if(!dv){alert("Please choose the bill date.");return;}
+  var q=dv.split("-"),dt=new Date(+q[0],+q[1]-1,+q[2]).getTime(),now=Date.now();
+  var rec={id:id||("p"+now),date:dt,vendor:ven,gstin:$("puGst").value.trim().toUpperCase().replace(/\s+/g,""),billNo:$("puNo").value.trim(),value:t.v,rate:t.rt,igst:t.ig>0?t.ig:0,note:$("puNote").value.trim(),updatedAt:now};
+  db.runTransaction(function(tx){return tx.get(purRef).then(function(d){var items=(d.exists&&d.data().items)||[],found=false;
+      items=items.map(function(x){if(x.id===rec.id){found=true;rec.createdAt=x.createdAt||now;return rec;}return x;});if(!found){rec.createdAt=now;items.push(rec);}
+      tx.set(purRef,{items:items,updatedAt:now});});})
+  .then(function(){closeSheet();var k=monthKey(new Date(dt));if(curMonth!==k)openMonth(k);}).catch(function(){alert("Could not save. Check internet.");});}
+function deletePurchase(id){var p=null;purchases.forEach(function(x){if(x.id===id)p=x;});if(!p)return;
+  if(!confirm("Delete the purchase bill from "+p.vendor+" ("+rupee(p.value)+")?"))return;
+  db.runTransaction(function(tx){return tx.get(purRef).then(function(d){var items=((d.exists&&d.data().items)||[]).filter(function(x){return x.id!==id;});tx.set(purRef,{items:items,updatedAt:Date.now()});});})
+  .catch(function(){alert("Could not delete. Check internet.");});}
 
 // ----- invoice PDF -----
 function byId(id){for(var i=0;i<allOrders.length;i++)if(allOrders[i].id===id)return allOrders[i];return null;}
@@ -510,32 +578,50 @@ function previewSheet(){var k=curMonth,rows=monthRows(k),s=sums(rows);
     '<div style="overflow:auto;-webkit-overflow-scrolling:touch;border:1px solid #CBD5E1;border-radius:8px;max-height:55vh"><table style="border-collapse:collapse;font-size:12px;font-family:Arial,sans-serif;background:#fff">'+
     '<tr><td colspan="10" style="padding:8px;font-weight:800;color:#1D4ED8;font-size:13px">ALKALIFE PRO — GST invoices — '+monthName(k)+'</td></tr>'+
     '<tr>'+head.map(function(h){return '<th '+th+'>'+h+'</th>';}).join("")+'</tr>'+body+tot+'</table></div>'+
+    (function(){var pu=monthPurch(k),ps=sums(pu);var ph=["Bill Date","Bill Number","Vendor Name","Vendor GST Number","Bill Value (₹)","Tax Rate (%)","Taxable Value (₹)","Input IGST (₹)","Input CGST (₹)","Input SGST (₹)"];
+      var pb=pu.map(function(x){return '<tr>'+td(x.date.toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric"}).replace(/ /g,"-"),"center")+td(esc(x.no),"center")+td(esc(x.name))+td(esc(x.gstin||""),"center")+
+        td(m(x.value),"right")+td(x.rate.toFixed(1)+"%","center")+td(m(x.taxable),"right")+td(x.igst?m(x.igst):"","right")+td(m(x.cgst),"right")+td(m(x.sgst),"right")+'</tr>';}).join("");
+      var pt='<tr style="background:#F1F5F9">'+td("")+td("")+td("Total","left",1)+td("")+td(m(ps.value),"right",1)+td("")+td(m(ps.taxable),"right",1)+td(m(ps.igst),"right",1)+td(m(ps.cgst),"right",1)+td(m(ps.sgst),"right",1)+'</tr>';
+      var net=r2(taxOf(s)-taxOf(ps));
+      return '<div style="font-weight:800;margin:14px 0 6px;color:#15803D">Purchases (input GST)</div><div style="overflow:auto;-webkit-overflow-scrolling:touch;border:1px solid #CBD5E1;border-radius:8px;max-height:40vh"><table style="border-collapse:collapse;font-size:12px;font-family:Arial,sans-serif;background:#fff">'+
+        '<tr>'+ph.map(function(h){return '<th style="background:#15803D;color:#fff;padding:7px 8px;border:1px solid #86C29B;font-size:11px;white-space:nowrap">'+h+'</th>';}).join("")+'</tr>'+(pb||'<tr><td colspan="10" style="padding:8px;color:#64748B">No purchase bills</td></tr>')+pt+'</table></div>'+
+        '<div style="margin-top:12px;font-size:13px;background:#F8FAFC;border-radius:10px;padding:10px"><b>Summary</b><br>Output GST '+money(taxOf(s))+' − Input GST '+money(taxOf(ps))+' = <b style="color:'+(net>=0?'#1D4ED8':'#15803D')+'">'+(net>=0?'Net payable ':'Credit carried forward ')+money(Math.abs(net))+'</b></div>';})()+
     '<div style="display:flex;gap:8px;margin-top:12px"><button class="save" style="margin:0;background:#047857;flex:1" onclick="closeSheet();excelMonth(\'open\')">📊 Open Excel</button>'+
     '<button class="save" style="margin:0;background:#1D4ED8;flex:1" onclick="closeSheet();excelMonth(\'share\')">📤 Share Excel</button></div>'+
     '<button class="cancel" onclick="closeSheet()">Close</button>';
   $("scrim").classList.add("open");}
 // ----- Excel sheet for the month -----
 function xSerial(d){return (Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-Date.UTC(1899,11,30))/86400000;}
-function buildMonthXlsx(k){var rows=monthRows(k),X=window.XLSX,ws={},R=0;
-  function put(r,c,cell){ws[X.utils.encode_cell({r:r,c:c})]=cell;}
-  var hdr=["Invoice Date","Invoice Number","Customer Name","GST Number","Invoice Value (₹)","Tax Rate (%)","Taxable Value (₹)","IGST (₹)","Central Tax CGST (₹)","State Tax SGST (₹)"];
-  put(0,0,{t:"s",v:"ALKALIFE PRO — GST invoices — "+monthName(k)});
-  hdr.forEach(function(h,c){put(2,c,{t:"s",v:h});});
-  var M='#,##0.00';
+function gstSheet(X,title,rows,isPur){var ws={},M='#,##0.00';function put(r,c,cell){ws[X.utils.encode_cell({r:r,c:c})]=cell;}
+  var hdr=isPur?["Bill Date","Bill Number","Vendor Name","Vendor GST Number","Bill Value (₹)","Tax Rate (%)","Taxable Value (₹)","Input IGST (₹)","Input CGST (₹)","Input SGST (₹)"]:
+    ["Invoice Date","Invoice Number","Customer Name","GST Number","Invoice Value (₹)","Tax Rate (%)","Taxable Value (₹)","IGST (₹)","Central Tax CGST (₹)","State Tax SGST (₹)"];
+  put(0,0,{t:"s",v:title});hdr.forEach(function(h,c){put(2,c,{t:"s",v:h});});
   rows.forEach(function(x,i){var r=3+i,n=r+1;
     put(r,0,{t:"n",v:xSerial(x.date),z:"dd-mmm-yyyy"});put(r,1,{t:"s",v:x.no});put(r,2,{t:"s",v:x.name});put(r,3,{t:"s",v:x.gstin||""});
     put(r,4,{t:"n",v:x.value,z:M});put(r,5,{t:"n",v:x.rate/100,z:"0.0%"});put(r,6,{t:"n",v:x.taxable,z:M});
     if(x.igst)put(r,7,{t:"n",v:x.igst,z:M});
     put(r,8,{t:"n",v:x.cgst,f:"IF(N(H"+n+")>0,0,ROUND((E"+n+"-G"+n+")/2,2))",z:M});
     put(r,9,{t:"n",v:x.sgst,f:"IF(N(H"+n+")>0,0,ROUND((E"+n+"-G"+n+")/2,2))",z:M});});
-  var tr=3+rows.length,s=sums(rows),last=tr;
+  var tr=3+rows.length,s=sums(rows),last=Math.max(tr,4);
   put(tr,2,{t:"s",v:"Total"});
-  [[4,"E",s.value],[6,"G",s.taxable],[7,"H",s.igst],[8,"I",s.cgst],[9,"J",s.sgst]].forEach(function(a){put(tr,a[0],{t:"n",v:a[2],f:"SUM("+a[1]+"4:"+a[1]+last+")",z:M});});
-  put(tr+2,0,{t:"s",v:"Invoice value includes 5% GST. Taxable value = invoice value ÷ 1.05 (whole rupees); the GST (invoice value − taxable value) is split equally: CGST 2.5% + SGST 2.5%. If IGST is entered, CGST and SGST are 0."});
+  [[4,"E",s.value],[6,"G",s.taxable],[7,"H",s.igst],[8,"I",s.cgst],[9,"J",s.sgst]].forEach(function(a){put(tr,a[0],{t:"n",v:a[2],f:rows.length?"SUM("+a[1]+"4:"+a[1]+tr+")":"0",z:M});});
+  put(tr+2,0,{t:"s",v:isPur?"Bill value includes GST at the rate shown. Taxable value = bill value ÷ (1 + rate), whole rupees; the GST is split equally into CGST and SGST (or IGST if entered). This GST is input credit.":
+    "Invoice value includes 5% GST. Taxable value = invoice value ÷ 1.05 (whole rupees); the GST (invoice value − taxable value) is split equally: CGST 2.5% + SGST 2.5%. If IGST is entered, CGST and SGST are 0."});
   ws["!ref"]=X.utils.encode_range({s:{r:0,c:0},e:{r:tr+2,c:9}});
-  ws["!cols"]=[14,15,28,18,17,12,18,12,19,18].map(function(w){return {wch:w};});
-  ws["!merges"]=[{s:{r:0,c:0},e:{r:0,c:9}}];
-  var wb=X.utils.book_new();X.utils.book_append_sheet(wb,ws,("GST "+monthName(k)).slice(0,31));
+  ws["!cols"]=[14,15,28,18,17,12,18,14,19,18].map(function(w){return {wch:w};});ws["!merges"]=[{s:{r:0,c:0},e:{r:0,c:9}}];
+  return {ws:ws,totalRow:tr+1};}
+function buildMonthXlsx(k){var X=window.XLSX,rows=monthRows(k),pu=monthPurch(k),sa=sums(rows),ps=sums(pu),M='#,##0.00';
+  var A=gstSheet(X,"ALKALIFE PRO — Sales (output GST) — "+monthName(k),rows,false),B=gstSheet(X,"ALKALIFE PRO — Purchases (input GST) — "+monthName(k),pu,true);
+  var ws={};function put(r,c,cell){ws[X.utils.encode_cell({r:r,c:c})]=cell;}
+  put(0,0,{t:"s",v:"ALKALIFE PRO — GST summary — "+monthName(k)});
+  ["","CGST (₹)","SGST (₹)","IGST (₹)","Total GST (₹)"].forEach(function(h,c){put(2,c,{t:"s",v:h});});
+  var ra=A.totalRow,rb=B.totalRow;
+  put(3,0,{t:"s",v:"Output GST (sales)"});put(4,0,{t:"s",v:"Input GST (purchases)"});put(5,0,{t:"s",v:"Net GST payable (negative = credit carried forward)"});
+  [["I","cgst"],["J","sgst"],["H","igst"]].forEach(function(a,i){var c=i+1,L=String.fromCharCode(66+i);
+    put(3,c,{t:"n",v:sa[a[1]],f:"'Sales'!"+a[0]+ra,z:M});put(4,c,{t:"n",v:ps[a[1]],f:"'Purchases'!"+a[0]+rb,z:M});put(5,c,{t:"n",v:r2(sa[a[1]]-ps[a[1]]),f:L+"4-"+L+"5",z:M});});
+  [3,4,5].forEach(function(r,i){var n=r+1,v=[taxOf(sa),taxOf(ps),r2(taxOf(sa)-taxOf(ps))][i];put(r,4,{t:"n",v:v,f:"SUM(B"+n+":D"+n+")",z:M});});
+  ws["!ref"]=X.utils.encode_range({s:{r:0,c:0},e:{r:5,c:4}});ws["!cols"]=[{wch:46},{wch:14},{wch:14},{wch:14},{wch:16}];
+  var wb=X.utils.book_new();X.utils.book_append_sheet(wb,ws,"Summary");X.utils.book_append_sheet(wb,A.ws,"Sales");X.utils.book_append_sheet(wb,B.ws,"Purchases");
   return X.write(wb,{bookType:"xlsx",type:"base64"});}
 var XMIME="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 function excelMonth(how){var k=curMonth;if(!k)return;var name="ALKALIFE_GST_"+monthName(k).replace(" ","_")+".xlsx";
