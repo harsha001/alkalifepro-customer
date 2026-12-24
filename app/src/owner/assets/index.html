@@ -645,7 +645,8 @@ db.collection("supplierOrders").onSnapshot(function(s){
 },function(){});
 
 function routeSource(){var by={},out=[];
-  orders.filter(function(o){return !o.completed;}).forEach(function(o){var k=coKey(o.company),so=supOrders[o.id]||{};
+  // only orders still to deliver (same as the "To deliver" tab)
+  orders.filter(function(o){var so=supOrders[o.id]||{};return !o.completed&&!(o.status==="Delivered"||o.supDelivered||so.supDelivered);}).forEach(function(o){var k=coKey(o.company),so=supOrders[o.id]||{};
     var addr=String(so.address||o.delivAddr||defAddr(k)||"").trim();
     var x=by[k];if(!x){x=by[k]={key:k,name:o.company,addr:addr,boxes:0,big:false,date:"",n:0};out.push(x);}
     if(!x.addr&&addr)x.addr=addr;x.boxes+=(+o.boxes||0);x.n++;if(is250(productOf(o)))x.big=true;
