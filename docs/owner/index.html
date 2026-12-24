@@ -804,7 +804,7 @@ function delivInfo(o){var so=supOrders[o.id]||{},ts=o.supDeliveredAt||so.supDeli
   if(o.completed&&o.completedAt)return {ts:o.completedAt,note:"Completed"};if(o.schedule&&o.deliverTs)return {ts:o.deliverTs,note:"Requested"};return null;}
 var GSHEET_URL="https://docs.google.com/spreadsheets/d/1KaWFyQDyTYViZhGHGFdZx3JvFjR4R1d9hwGeRnx3duk/edit";
 function openExcelMenu(){
-  $("sheet").innerHTML='<h3>📊 Customers & orders — Excel</h3><div style="font-size:13px;color:var(--mute)">Every order with company name, boxes, bottle price, box price, total, payment status, completed or not, order date and delivery date — plus a customer summary sheet.</div>'+
+  $("sheet").innerHTML='<h3>📊 Customers & orders — Excel</h3><div style="font-size:13px;color:var(--mute)">Customers sheet (tap a name to open that customer’s full history), all orders with prices, profit, amount paid, account, amount due, completed or not, order and delivery dates.</div>'+
     '<button class="save" style="background:#047857" onclick="custExcel(\'open\')">📊 Open Excel</button>'+
     '<button class="save" style="background:#1D4ED8;margin-top:8px" onclick="custExcel(\'share\')">📤 Share Excel</button>'+
     '<a class="save" style="display:block;text-align:center;text-decoration:none;background:#0F9D58;margin-top:8px" href="'+GSHEET_URL+'">🟩 Open Google Sheet (updates every hour)</a>'+
@@ -813,45 +813,70 @@ function openExcelMenu(){
 function custExcel(how){pdfBusy(true,"Preparing Excel…");
   loadScript("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js").then(function(){var X=window.XLSX,M='#,##0.00';
     function ser(ts){var d=new Date(ts);return (Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-Date.UTC(1899,11,30))/86400000;}
+    function rnd(n){return Math.round((+n||0)*100)/100;}
     var list=orders.slice().sort(function(a,b){var c=String(a.company||"").localeCompare(String(b.company||""));return c||((a.createdAt||0)-(b.createdAt||0));});
-    var ws={},put=function(r,c,cell){ws[X.utils.encode_cell({r:r,c:c})]=cell;};
-    var H=["Company Name","Phone","Order Date","Boxes","Bottle Size","Bottles per Box","Bottle Price (₹)","Box Price (₹)","Order Total (₹)","Payment Status","Final Payment To","Order Status","Delivery Date","Delivery Note","Invoice No"];
-    put(0,0,{t:"s",v:"ALKALIFE PRO — Customers & orders — "+new Date().toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"})});
-    H.forEach(function(h,c){put(2,c,{t:"s",v:h});});
-    list.forEach(function(o,i){var r=3+i,n=r+1,prod=productOf(o),per=bottlesIn(prod),p=priceOf(coKey(o.company)),di=delivInfo(o);
-      put(r,0,{t:"s",v:o.company||""});put(r,1,{t:"s",v:String(o.phone||"")});
-      if(o.createdAt)put(r,2,{t:"n",v:ser(o.createdAt),z:"dd-mmm-yyyy"});
-      put(r,3,{t:"n",v:+o.boxes||0});put(r,4,{t:"s",v:is250(prod)?"250 ml":"200 ml"});put(r,5,{t:"n",v:per});
-      if(p){put(r,6,{t:"n",v:+p.perBottle,z:M});put(r,7,{t:"n",v:Math.round(p.perBottle*per*100)/100,f:"G"+n+"*F"+n,z:M});}
-      var tot=(o.invoiceSent&&+o.invTotal>0)?+o.invTotal:(p?Math.round(p.perBottle*per*(+o.boxes||0)):0);window._xlGrand=(i?window._xlGrand:0)+tot;
-      if(o.invoiceSent&&+o.invTotal>0)put(r,8,{t:"n",v:tot,z:M});else if(p)put(r,8,{t:"n",v:tot,f:"ROUND(H"+n+"*D"+n+",0)",z:M});
-      put(r,9,{t:"s",v:o.paid?"Paid":"Unpaid"});put(r,10,{t:"s",v:o.payMode||""});
-      put(r,11,{t:"s",v:o.completed?"Completed":"Current"});
-      if(di){put(r,12,{t:"n",v:ser(di.ts),z:"dd-mmm-yyyy"});put(r,13,{t:"s",v:di.note});}
-      put(r,14,{t:"s",v:o.invoiceSent?(o.invNo||""):""});});
-    var tr=3+list.length;put(tr,0,{t:"s",v:"Total"});
-    if(list.length){put(tr,3,{t:"n",v:list.reduce(function(a,o){return a+(+o.boxes||0);},0),f:"SUM(D4:D"+tr+")"});put(tr,8,{t:"n",v:window._xlGrand||0,f:"SUM(I4:I"+tr+")",z:M});}
-    ws["!ref"]=X.utils.encode_range({s:{r:0,c:0},e:{r:tr,c:H.length-1}});
-    ws["!cols"]=[28,13,13,8,11,9,13,13,14,13,17,12,13,12,11].map(function(w){return {wch:w};});ws["!merges"]=[{s:{r:0,c:0},e:{r:0,c:8}}];
-    // customer summary
-    var cs={},cws={},cput=function(r,c,cell){cws[X.utils.encode_cell({r:r,c:c})]=cell;};
-    list.forEach(function(o){var k=coKey(o.company);var c=cs[k]||(cs[k]={name:o.company,phone:o.phone||"",n:0,boxes:0,unpaid:0,current:0,last:0,key:k});
-      c.n++;c.boxes+=(+o.boxes||0);if(!o.paid)c.unpaid++;if(!o.completed)c.current++;if((o.createdAt||0)>c.last){c.last=o.createdAt||0;if(o.phone)c.phone=o.phone;}});
-    var CH=["Company Name","Phone","Bottle Size","Bottle Price (₹)","Box Price (₹)","Orders","Total Boxes","Unpaid Orders","Current Orders","Last Order Date"];
-    cput(0,0,{t:"s",v:"ALKALIFE PRO — Customer summary"});CH.forEach(function(h,c){cput(2,c,{t:"s",v:h});});
-    Object.keys(cs).map(function(k){return cs[k];}).sort(function(a,b){return String(a.name).localeCompare(String(b.name));}).forEach(function(c,i){var r=3+i,n=r+1,prod=custProduct(c.key),p=priceOf(c.key);
-      cput(r,0,{t:"s",v:c.name});cput(r,1,{t:"s",v:String(c.phone)});cput(r,2,{t:"s",v:is250(prod)?"250 ml (35/box)":"200 ml (48/box)"});
-      if(p){cput(r,3,{t:"n",v:+p.perBottle,z:M});cput(r,4,{t:"n",v:Math.round(p.perBottle*bottlesIn(prod)*100)/100,z:M});}
-      cput(r,5,{t:"n",v:c.n});cput(r,6,{t:"n",v:c.boxes});cput(r,7,{t:"n",v:c.unpaid});cput(r,8,{t:"n",v:c.current});if(c.last)cput(r,9,{t:"n",v:ser(c.last),z:"dd-mmm-yyyy"});});
-    var cn=Object.keys(cs).length;cws["!ref"]=X.utils.encode_range({s:{r:0,c:0},e:{r:Math.max(3,2+cn),c:CH.length-1}});
-    cws["!cols"]=[28,13,16,14,13,8,11,13,13,14].map(function(w){return {wch:w};});
-    var wb=X.utils.book_new();X.utils.book_append_sheet(wb,ws,"Orders");X.utils.book_append_sheet(wb,cws,"Customers");
+    // one record per order
+    var recs=list.map(function(o){var prod=productOf(o),per=bottlesIn(prod),p=priceOf(coKey(o.company)),pr=profRow(o),di=delivInfo(o),total=rnd(pr.sale);
+      return {o:o,key:coKey(o.company),prod:prod,per:per,pb:p?+p.perBottle:0,box:p?rnd(p.perBottle*per):0,total:total,cost:pr.cost,profit:total?pr.profit:0,
+        paid:!!o.paid,paidAmt:o.paid?total:0,due:o.paid?0:total,to:o.payMode||"",di:di};});
+    var H=["Company Name","Phone","Order Date","Boxes","Bottle Size","Bottles per Box","Bottle Price (₹)","Box Price (₹)","Order Total (₹)","Cost (₹)","Profit (₹)",
+      "Payment Status","Amount Paid (₹)","Paid To (Account)","Amount Due (₹)","Order Status","Delivery Date","Delivery Note","Invoice No"];
+    var W=[26,13,13,8,10,9,12,12,13,12,12,12,13,17,13,12,13,12,11];
+    function ordersTable(ws,startRow,rows,title){var put=function(r,c,cell){ws[X.utils.encode_cell({r:r,c:c})]=cell;};
+      H.forEach(function(h,c){put(startRow,c,{t:"s",v:h});});
+      rows.forEach(function(x,i){var r=startRow+1+i,o=x.o;
+        put(r,0,{t:"s",v:o.company||""});put(r,1,{t:"s",v:String(o.phone||"")});if(o.createdAt)put(r,2,{t:"n",v:ser(o.createdAt),z:"dd-mmm-yyyy"});
+        put(r,3,{t:"n",v:+o.boxes||0});put(r,4,{t:"s",v:is250(x.prod)?"250 ml":"200 ml"});put(r,5,{t:"n",v:x.per});
+        if(x.pb){put(r,6,{t:"n",v:x.pb,z:M});put(r,7,{t:"n",v:x.box,z:M});}
+        if(x.total){put(r,8,{t:"n",v:x.total,z:M});put(r,9,{t:"n",v:x.cost,z:M});put(r,10,{t:"n",v:x.profit,z:M});}
+        put(r,11,{t:"s",v:x.paid?"Paid":"Unpaid"});put(r,12,{t:"n",v:x.paidAmt,z:M});put(r,13,{t:"s",v:x.to});put(r,14,{t:"n",v:x.due,z:M});
+        put(r,15,{t:"s",v:o.completed?"Completed":"Current"});if(x.di){put(r,16,{t:"n",v:ser(x.di.ts),z:"dd-mmm-yyyy"});put(r,17,{t:"s",v:x.di.note});}
+        put(r,18,{t:"s",v:o.invoiceSent?(o.invNo||""):""});});
+      var tr=startRow+1+rows.length,a=startRow+2,b=tr;put(tr,0,{t:"s",v:"Total"});
+      [[3,"D",function(x){return +x.o.boxes||0;},null],[8,"I","total",M],[9,"J","cost",M],[10,"K","profit",M],[12,"M","paidAmt",M],[14,"O","due",M]].forEach(function(c){
+        var v=rows.reduce(function(s,x){return s+(typeof c[2]==="function"?c[2](x):(+x[c[2]]||0));},0);var cell={t:"n",v:rnd(v)};if(rows.length)cell.f="SUM("+c[1]+a+":"+c[1]+b+")";if(c[3])cell.z=c[3];put(tr,c[0],cell);});
+      return tr;}
+    function sheetName(n,used){var b=String(n||"Customer").replace(/[\[\]\*\?\/\\:]/g," ").slice(0,28).trim()||"Customer",nm=b,i=2;while(used[nm.toLowerCase()]){nm=b.slice(0,25)+" "+i;i++;}used[nm.toLowerCase()]=1;return nm;}
+    var used={orders:1,customers:1},wb=X.utils.book_new();
+    // Orders sheet
+    var ws={};ws[X.utils.encode_cell({r:0,c:0})]={t:"s",v:"ALKALIFE PRO — All orders — "+new Date().toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"})};
+    var tr=ordersTable(ws,2,recs);ws["!ref"]=X.utils.encode_range({s:{r:0,c:0},e:{r:tr,c:H.length-1}});ws["!cols"]=W.map(function(w){return {wch:w};});
+    // per-customer groups
+    var cs={},order=[];recs.forEach(function(x){if(!cs[x.key]){cs[x.key]={name:x.o.company,key:x.key,rows:[],phone:""};order.push(x.key);}var c=cs[x.key];c.rows.push(x);if(x.o.phone)c.phone=x.o.phone;});
+    order.sort(function(a,b){return String(cs[a].name).localeCompare(String(cs[b].name));});
+    order.forEach(function(k){cs[k].sheet=sheetName(cs[k].name,used);});
+    // Customers sheet (names link to each customer's sheet)
+    var cws={},cput=function(r,c,cell){cws[X.utils.encode_cell({r:r,c:c})]=cell;};
+    var CH=["Company Name (tap for details)","Phone","Bottle Size","Bottle Price (₹)","Box Price (₹)","Orders","Total Boxes","Total Order Value (₹)","Total Paid (₹)","Amount Due (₹)","Profit (₹)","Paid To (Accounts)","Current Orders","Last Order Date"];
+    cput(0,0,{t:"s",v:"ALKALIFE PRO — Customers (tap a name to see all their orders)"});CH.forEach(function(h,c){cput(2,c,{t:"s",v:h});});
+    var G={val:0,paid:0,due:0,profit:0,boxes:0};
+    order.forEach(function(k,i){var c=cs[k],r=3+i,prod=custProduct(k),p=priceOf(k),sum=function(f){return rnd(c.rows.reduce(function(s,x){return s+(+x[f]||0);},0));};
+      var boxes=c.rows.reduce(function(s,x){return s+(+x.o.boxes||0);},0),accts=[];c.rows.forEach(function(x){if(x.to&&accts.indexOf(x.to)<0)accts.push(x.to);});
+      var last=c.rows.reduce(function(m,x){return Math.max(m,x.o.createdAt||0);},0);
+      cput(r,0,{t:"s",v:c.name,l:{Target:"#'"+c.sheet+"'!A1",Tooltip:"Open "+c.name}});cput(r,1,{t:"s",v:String(c.phone)});
+      cput(r,2,{t:"s",v:is250(prod)?"250 ml (35/box)":"200 ml (48/box)"});if(p){cput(r,3,{t:"n",v:+p.perBottle,z:M});cput(r,4,{t:"n",v:rnd(p.perBottle*bottlesIn(prod)),z:M});}
+      cput(r,5,{t:"n",v:c.rows.length});cput(r,6,{t:"n",v:boxes});cput(r,7,{t:"n",v:sum("total"),z:M});cput(r,8,{t:"n",v:sum("paidAmt"),z:M});cput(r,9,{t:"n",v:sum("due"),z:M});
+      cput(r,10,{t:"n",v:sum("profit"),z:M});cput(r,11,{t:"s",v:accts.join(", ")});cput(r,12,{t:"n",v:c.rows.filter(function(x){return !x.o.completed;}).length});
+      if(last)cput(r,13,{t:"n",v:ser(last),z:"dd-mmm-yyyy"});
+      G.val+=sum("total");G.paid+=sum("paidAmt");G.due+=sum("due");G.profit+=sum("profit");G.boxes+=boxes;
+      // this customer's own sheet
+      var w={},wp=function(rr,cc,cell){w[X.utils.encode_cell({r:rr,c:cc})]=cell;};
+      wp(0,0,{t:"s",v:"← Back to all customers",l:{Target:"#'Customers'!A1"}});
+      wp(1,0,{t:"s",v:c.name+" — full history"});
+      var info=[["Phone",String(c.phone)],["Bottle size",is250(prod)?"250 ml (35 bottles per box)":"200 ml (48 bottles per box)"],["Bottle price (₹)",p?+p.perBottle:""],["Box price (₹)",p?rnd(p.perBottle*bottlesIn(prod)):""],
+        ["Orders",c.rows.length],["Total boxes",boxes],["Total order value (₹)",sum("total")],["Total paid (₹)",sum("paidAmt")],["Amount due (₹)",sum("due")],["Profit (₹)",sum("profit")],["Paid to (accounts)",accts.join(", ")]];
+      info.forEach(function(it,ii){wp(3+ii,0,{t:"s",v:it[0]});wp(3+ii,1,typeof it[1]==="number"?{t:"n",v:it[1],z:/₹/.test(it[0])?M:"0"}:{t:"s",v:String(it[1])});});
+      var t2=ordersTable(w,4+info.length,c.rows);w["!ref"]=X.utils.encode_range({s:{r:0,c:0},e:{r:t2,c:H.length-1}});w["!cols"]=W.map(function(x){return {wch:x};});
+      c.ws=w;});
+    var gr=3+order.length;cput(gr,0,{t:"s",v:"Total"});cput(gr,6,{t:"n",v:G.boxes});[[7,G.val],[8,G.paid],[9,G.due],[10,G.profit]].forEach(function(a){cput(gr,a[0],{t:"n",v:rnd(a[1]),z:M});});
+    cws["!ref"]=X.utils.encode_range({s:{r:0,c:0},e:{r:gr,c:CH.length-1}});cws["!cols"]=[30,13,16,13,12,8,11,16,13,13,12,22,13,14].map(function(w){return {wch:w};});
+    X.utils.book_append_sheet(wb,cws,"Customers");X.utils.book_append_sheet(wb,ws,"Orders");order.forEach(function(k){X.utils.book_append_sheet(wb,cs[k].ws,cs[k].sheet);});
     var b64=X.write(wb,{bookType:"xlsx",type:"base64"}),name="ALKALIFE_Customers_"+new Date().toISOString().slice(0,10)+".xlsx",mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     pdfBusy(false);
     if(window.AndroidApp&&AndroidApp.openFile){if(how==="open")AndroidApp.openFile(b64,name,mime);else AndroidApp.shareFile(b64,name,mime,"ALKALIFE PRO customers & orders");return;}
     var bin=atob(b64),a=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);
     var url=URL.createObjectURL(new Blob([a],{type:mime})),l=document.createElement("a");l.href=url;l.download=name;document.body.appendChild(l);l.click();setTimeout(function(){document.body.removeChild(l);URL.revokeObjectURL(url);},4000);})
-  .catch(function(){pdfBusy(false);alert("Could not make the Excel file. Check internet and try again.");});}
+  .catch(function(e){pdfBusy(false);alert("Could not make the Excel file. Check internet and try again.");});}
 function defAddr(key){return (addrDefaults[key]&&addrDefaults[key].address)||"";}
 function sendSupplier(id){setTimeout(function(){if($("cpMode"))cpNoteUpd();},0);var o=null;for(var i=0;i<orders.length;i++){if(orders[i].id===id){o=orders[i];break;}}if(!o)return;var so=supOrders[id];var k=coKey(o.company);
   if(so){var av=so.address||defAddr(k);var cq=esc(o.company).replace(/\x27/g,"");$("sheet").innerHTML='<h3>Supplier order</h3>'+supRows(o,so.product)+(is250(so.product)?'<div style="background:#F97316;color:#fff;font-weight:800;border-radius:10px;padding:8px 12px;margin-bottom:8px;text-align:center">⚠ 250 ML ORDER</div>':'')+
