@@ -292,7 +292,7 @@ function openStoredPdf(dataURL,filename){
 }
 
 // ===== Delivery route (owner + supplier): tick customers -> best order from Karmanghat -> Google Maps =====
-var ROUTE_START={lat:17.3446,lng:78.5367,label:"Karmanghat, Hyderabad"},ROUTE_START_SET=false;
+var ROUTE_START={lat:17.3446,lng:78.5367,label:"SSR Industries, Karmanghat, Hyderabad"},ROUTE_START_SET=false;
 // start point saved by the owner (counters/routeStart); both apps use it
 function watchStart(){if(window._startOn)return;window._startOn=true;
   db.collection("counters").doc("routeStart").onSnapshot(function(d){var x=d.exists&&d.data();
@@ -300,12 +300,23 @@ function watchStart(){if(window._startOn)return;window._startOn=true;
     if(window._routeOpen&&!window._routeResult)drawRoutePick();},function(){});}
 // current location of this phone (preferred start); the saved start point is the backup
 var ROUTE_CUR=null,ROUTE_GEO="idle";
-function routeOrigin(){return ROUTE_CUR||ROUTE_START;}
+// start chosen with the two buttons: "cur" = my location (default), "saved" = SSR Industries / saved start
+function useSaved(){return window._startMode==="saved"||!ROUTE_CUR;}
+function routeOrigin(){return useSaved()?ROUTE_START:ROUTE_CUR;}
+function setStartMode(m){window._startMode=m;if(m==="cur"&&!ROUTE_CUR)getRouteLoc();if(window._routeResult&&window._lastTrip)showRoute();else drawRoutePick();}
+function startChips(){var sv=window._startMode==="saved";
+  var b=function(m,t,on){return '<button onclick="setStartMode(\''+m+'\')" style="flex:1;border:2px solid #047857;border-radius:12px;padding:10px 6px;font-size:13px;font-weight:800;background:'+(on?'#047857':'#fff')+';color:'+(on?'#fff':'#047857')+'">'+t+'</button>';};
+  return '<div style="font-size:12px;font-weight:800;color:var(--mute);margin:8px 0 4px">START POINT (A)</div><div style="display:flex;gap:6px;margin-bottom:6px">'+
+    b("cur","📍 My location",!sv)+b("saved","🏁 "+esc(String(ROUTE_START.label).replace(/, Hyderabad$/,"")),sv)+'</div>'+
+    (!sv&&ROUTE_GEO==="asking"?'<div style="font-size:12px;color:#B45309">⏳ finding where you are…</div>':'')+
+    (!sv&&ROUTE_GEO==="fail"?'<div style="font-size:12px;color:#C2410C">Couldn\'t get your location (off or not allowed) — using 🏁 '+savedStartName()+'. <a href="javascript:void 0" onclick="event.preventDefault();getRouteLoc();drawRoutePick()" style="font-weight:800">🔄 Try again</a></div>':'')+
+    (sv&&!ROUTE_START_SET?'<div style="font-size:12px;color:var(--mute)">Google Maps finds this place by name.'+(window.ROUTE_CAN_EDIT?' For the exact gate, <a href="javascript:void 0" onclick="event.preventDefault();editStart()" style="font-weight:800">✏️ set its pin</a>.':'')+'</div>':
+      (sv&&window.ROUTE_CAN_EDIT?'<div style="font-size:12px"><a href="javascript:void 0" onclick="event.preventDefault();editStart()" style="font-weight:800">✏️ Change this start point</a></div>':''));}
 function getRouteLoc(){if(!navigator.geolocation){ROUTE_GEO="fail";return;}ROUTE_GEO="asking";
   navigator.geolocation.getCurrentPosition(function(p){ROUTE_CUR={lat:p.coords.latitude,lng:p.coords.longitude,label:"Your current location"};ROUTE_GEO="ok";
       if(window._routeOpen&&!window._routeResult)drawRoutePick();},
     function(){ROUTE_GEO="fail";if(window._routeOpen&&!window._routeResult)drawRoutePick();},{enableHighAccuracy:true,timeout:15000,maximumAge:120000});}
-function startName(){return ROUTE_CUR?"📍 Your current location":esc(ROUTE_START.label);}
+function startName(){return useSaved()?"🏁 "+esc(ROUTE_START.label):"📍 Your current location";}
 function savedStartName(){return esc(ROUTE_START.label);}
 function startLink(){var o=routeOrigin();return "https://www.google.com/maps?q="+o.lat.toFixed(6)+","+o.lng.toFixed(6);}
 // Change the start point (owner): paste a Google Maps link or "lat, lng"
@@ -424,7 +435,7 @@ function routeDayLbl(v){if(!v)return "";var p=v.split("-"),d=new Date(+p[0],+p[1
   var tm=new Date();tm.setDate(tm.getDate()+1);var tmv=tm.getFullYear()+"-"+("0"+(tm.getMonth()+1)).slice(-2)+"-"+("0"+tm.getDate()).slice(-2);
   return (v===t?"Today · ":v===tmv?"Tomorrow · ":"")+d.toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short"});}
 function routeOpenSheet(){$("scrim").classList.add("open");}
-function openRoute(){getRouteLoc();watchGeo();window._routeOpen=true;window._routeResult=false;
+function openRoute(){window._startMode="cur";getRouteLoc();watchGeo();window._routeOpen=true;window._routeResult=false;
   var stops=routeAll(),t=todayYmd(),any=false;
   stops.forEach(function(s){if(routeSel[s.key])any=true;});geoWarm();
   if(!any)stops.forEach(function(s){if(s.date===t&&s.addr)routeSel[s.key]=true;});
@@ -448,11 +459,7 @@ function drawRoutePick(){if(!$("sheet"))return;var stops=routeAll(),t=todayYmd()
       (s.sub?'<br><span style="font-size:12px;color:var(--mute)">'+esc(s.sub)+'</span>':'')+
       (s.date?'<br><span style="font-size:12px;font-weight:700;color:'+(s.date===t?'#047857':'#1D4ED8')+'">📅 '+routeDayLbl(s.date)+'</span>':'')+
       '<br><span style="font-size:12px">'+stTxt[st]+'</span>'+((st==="failed"||st==="linktext")?' <a href="javascript:void 0" onclick="event.preventDefault();geoRetry(\''+esc(s.addr).replace(/\'/g,"\\'")+'\')" style="font-size:12px;font-weight:800;color:#1D4ED8">🔄 Try again</a>':'')+'</span></label>';}).join("");
-  $("sheet").innerHTML='<h3>🗺️ Delivery route</h3><div style="font-size:13px;color:var(--mute)">Start: <b style="color:var(--text)">'+startName()+'</b>'+
-    (ROUTE_GEO==="asking"?' <span style="font-size:12px;color:#B45309">⏳ finding where you are…</span>':'')+
-    (ROUTE_GEO==="fail"?'<br><span style="font-size:12px;color:#C2410C">Couldn\'t get your current location (location off or not allowed), so starting from 🏁 '+savedStartName()+'. <a href="javascript:void 0" onclick="event.preventDefault();getRouteLoc();drawRoutePick()" style="font-weight:800">🔄 Use my location</a></span>':'')+
-    (window.ROUTE_CAN_EDIT?'<br><span style="font-size:12px">Backup start if location is off: 🏁 '+savedStartName()+' <a href="javascript:void 0" onclick="event.preventDefault();editStart()" style="font-weight:800">✏️ Change</a></span>':'')+
-    '<br>Tick the customers for this trip — the app puts them in order and opens Google Maps.</div>'+
+  $("sheet").innerHTML='<h3>🗺️ Delivery route</h3><div style="font-size:13px;color:var(--mute)">'+startChips()+'Tick the customers for this trip — the app puts them in order and opens Google Maps.</div>'+
     (stops.length?
       '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 2px">'+
         '<button class="sm b-green" onclick="routeTickWhere(\'today\')">Tick today\'s deliveries ('+nToday+')</button>'+
@@ -471,7 +478,7 @@ function showRoute(){var stops=routeAll().filter(function(s){return routeSel[s.k
   if(mode==="near"){var np=pins.slice().sort(function(a,b){return a.d0-b.d0;}),c=routeOrigin(),km=0;np.forEach(function(x){km+=kmBetween(c,x.ll);c=x.ll;});r={path:np,km:km};}
   else r=bestOrder(pins);
   var seq=r.path.concat(texts);window._routeResult=true;
-  var parts=[],origin=ROUTE_CUR?null:(ROUTE_START_SET?{ll:{lat:ROUTE_START.lat,lng:ROUTE_START.lng}}:{label:ROUTE_START.label});
+  var parts=[],origin=!useSaved()?null:(ROUTE_START_SET?{ll:{lat:ROUTE_START.lat,lng:ROUTE_START.lng}}:{label:ROUTE_START.label});
   for(var i=0;i<seq.length;i+=ROUTE_PER_PART){var chunk=seq.slice(i,i+ROUTE_PER_PART);parts.push({url:mapsDirUrl(origin,chunk),from:i+1,to:i+chunk.length});origin=chunk[chunk.length-1];}
   window._lastTrip={seq:seq,parts:parts};
   function letter(i){return i<25?String.fromCharCode(66+i):String(i+2);}
@@ -487,7 +494,7 @@ function showRoute(){var stops=routeAll().filter(function(s){return routeSel[s.k
     (parts.length>1?('🧭 Part '+(i+1)+' in Google Maps ('+String.fromCharCode(65+p.from)+(p.to>p.from?'–'+String.fromCharCode(65+p.to):'')+')'):'🧭 Open this route in Google Maps')+'</a>';}).join("");
   var chip=function(m,t){var on=mode===m;return '<button class="sm" style="flex:1;border:2px solid #1D4ED8;background:'+(on?'#1D4ED8':'#fff')+';color:'+(on?'#fff':'#1D4ED8')+'" onclick="window._routeMode=\''+m+'\';showRoute()">'+t+'</button>';};
   $("sheet").innerHTML='<h3>📋 Delivery list — '+seq.length+' customer'+(seq.length>1?'s':'')+'</h3>'+
-    '<div style="display:flex;gap:6px;margin:6px 0 8px">'+chip("near","📏 Nearest first")+chip("best","🧭 Shortest trip")+'</div>'+
+    startChips()+'<div style="display:flex;gap:6px;margin:6px 0 8px">'+chip("near","📏 Nearest first")+chip("best","🧭 Shortest trip")+'</div>'+
     '<div style="font-size:13px;color:var(--mute)">'+(mode==="near"?'Sorted by distance from '+startName()+', nearest first.':'Shortest total drive from '+startName()+'.')+
       ' The letters match Google Maps (A = start).'+(pins.length>1?' Whole trip about '+Math.round(r.km*1.3)+' km by road (estimate).':'')+'</div>'+
     '<div style="margin-top:8px">'+list+'</div>'+
