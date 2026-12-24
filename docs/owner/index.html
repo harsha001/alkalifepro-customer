@@ -837,7 +837,7 @@ function custExcel(how){pdfBusy(true,"Preparing Excel…");
         var v=rows.reduce(function(s,x){return s+(typeof c[2]==="function"?c[2](x):(+x[c[2]]||0));},0);var cell={t:"n",v:rnd(v)};if(rows.length)cell.f="SUM("+c[1]+a+":"+c[1]+b+")";if(c[3])cell.z=c[3];put(tr,c[0],cell);});
       return tr;}
     function sheetName(n,used){var b=String(n||"Customer").replace(/[\[\]\*\?\/\\:]/g," ").slice(0,28).trim()||"Customer",nm=b,i=2;while(used[nm.toLowerCase()]){nm=b.slice(0,25)+" "+i;i++;}used[nm.toLowerCase()]=1;return nm;}
-    var used={orders:1,customers:1},wb=X.utils.book_new();
+    var used={orders:1,customers:1,monthly:1},wb=X.utils.book_new();
     // Orders sheet
     var ws={};ws[X.utils.encode_cell({r:0,c:0})]={t:"s",v:"ALKALIFE PRO — All orders — "+new Date().toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"})};
     var tr=ordersTable(ws,2,recs);ws["!ref"]=X.utils.encode_range({s:{r:0,c:0},e:{r:tr,c:H.length-1}});ws["!cols"]=W.map(function(w){return {wch:w};});
@@ -870,7 +870,20 @@ function custExcel(how){pdfBusy(true,"Preparing Excel…");
       c.ws=w;});
     var gr=3+order.length;cput(gr,0,{t:"s",v:"Total"});cput(gr,6,{t:"n",v:G.boxes});[[7,G.val],[8,G.paid],[9,G.due],[10,G.profit]].forEach(function(a){cput(gr,a[0],{t:"n",v:rnd(a[1]),z:M});});
     cws["!ref"]=X.utils.encode_range({s:{r:0,c:0},e:{r:gr,c:CH.length-1}});cws["!cols"]=[30,13,16,13,12,8,11,16,13,13,12,22,13,14].map(function(w){return {wch:w};});
-    X.utils.book_append_sheet(wb,cws,"Customers");X.utils.book_append_sheet(wb,ws,"Orders");order.forEach(function(k){X.utils.book_append_sheet(wb,cs[k].ws,cs[k].sheet);});
+    // Monthly sheet: one row per month (by order date)
+    var mws={},mput=function(r,c,cell){mws[X.utils.encode_cell({r:r,c:c})]=cell;},MN=["January","February","March","April","May","June","July","August","September","October","November","December"],mb={};
+    recs.forEach(function(x){var d=new Date(x.o.createdAt||Date.now()),k=d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2);var m=mb[k]||(mb[k]={n:0,boxes:0,total:0,profit:0,paid:0,due:0});
+      m.n++;m.boxes+=(+x.o.boxes||0);m.total+=x.total;m.profit+=x.profit;m.paid+=x.paidAmt;m.due+=x.due;});
+    var MH=["Month","Number of Sales (orders)","Total Boxes","Total Order Value (₹)","Profit (₹)","Amount Paid (₹)","Amount Due (₹)"];
+    mput(0,0,{t:"s",v:"ALKALIFE PRO — Monthly summary (by order date)"});MH.forEach(function(h,c){mput(2,c,{t:"s",v:h});});
+    var mk=Object.keys(mb).sort();mk.forEach(function(k,i){var m=mb[k],r=3+i,q=k.split("-");
+      mput(r,0,{t:"s",v:MN[+q[1]-1]+" "+q[0]});mput(r,1,{t:"n",v:m.n});mput(r,2,{t:"n",v:m.boxes});
+      [[3,m.total],[4,m.profit],[5,m.paid],[6,m.due]].forEach(function(a){mput(r,a[0],{t:"n",v:rnd(a[1]),z:M});});});
+    var mr=3+mk.length;mput(mr,0,{t:"s",v:"Total"});
+    ["B","C","D","E","F","G"].forEach(function(L,i){var c=i+1,v=mk.reduce(function(s,k){var m=mb[k];return s+[m.n,m.boxes,m.total,m.profit,m.paid,m.due][i];},0);
+      var cell={t:"n",v:rnd(v)};if(mk.length)cell.f="SUM("+L+"4:"+L+mr+")";if(c>=3)cell.z=M;mput(mr,c,cell);});
+    mws["!ref"]=X.utils.encode_range({s:{r:0,c:0},e:{r:mr,c:MH.length-1}});mws["!cols"]=[18,22,12,20,14,16,15].map(function(w){return {wch:w};});
+    X.utils.book_append_sheet(wb,cws,"Customers");X.utils.book_append_sheet(wb,mws,"Monthly");X.utils.book_append_sheet(wb,ws,"Orders");order.forEach(function(k){X.utils.book_append_sheet(wb,cs[k].ws,cs[k].sheet);});
     var b64=X.write(wb,{bookType:"xlsx",type:"base64"}),name="ALKALIFE_Customers_"+new Date().toISOString().slice(0,10)+".xlsx",mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     pdfBusy(false);
     if(window.AndroidApp&&AndroidApp.openFile){if(how==="open")AndroidApp.openFile(b64,name,mime);else AndroidApp.shareFile(b64,name,mime,"ALKALIFE PRO customers & orders");return;}
