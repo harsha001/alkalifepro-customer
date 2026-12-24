@@ -1004,9 +1004,17 @@ function render(){
   $("sNew").textContent=cur.filter(function(o){return o.status==="New";}).length;
   $("sUnpaid").textContent=orders.filter(function(o){return !o.paid;}).length;
   $("sTotal").textContent=cur.filter(function(o){return o.status==="Delivered";}).length;
-  $("ownTabs").innerHTML=tabsHtml(ownTab,cur.length,past.length,"setOwnTab","📦 Current orders","📁 Past orders");
-  var list=ownTab==="past"?past:cur;
-  if(!list.length){$("list").innerHTML='<div class="empty">'+(ownTab==="past"?'No completed orders yet. Tap ✅ Complete order when an order is delivered and paid.':'No current orders. 🎉')+'</div>';return;}
+  // three tabs: not delivered yet · delivered, payment pending · completed
+  function isDelivered(o){var so=supOrders[o.id]||{};return o.status==="Delivered"||!!o.supDelivered||!!so.supDelivered;}
+  var toDel=cur.filter(function(o){return !isDelivered(o);}),payPend=cur.filter(function(o){return isDelivered(o);});
+  payPend.sort(function(a,b){var x=(supOrders[a.id]||{}).supDeliveredAt||a.supDeliveredAt||a.createdAt||0,y=(supOrders[b.id]||{}).supDeliveredAt||b.supDeliveredAt||b.createdAt||0;return x-y;});
+  if(ownTab!=="cur"&&ownTab!=="pay"&&ownTab!=="past")ownTab="cur";
+  var tb=function(k,l,n){var on=ownTab===k;return '<button onclick="setOwnTab(\''+k+'\')" style="flex:1;border:0;border-radius:10px;padding:10px 4px;font-size:13px;font-weight:800;line-height:1.25;background:'+(on?'#1D4ED8':'transparent')+';color:'+(on?'#fff':'var(--mute)')+'">'+l+'<br>('+n+')</button>';};
+  $("ownTabs").innerHTML='<div style="display:flex;gap:4px;background:#E2E8F0;border-radius:12px;padding:4px;margin:4px 0 10px">'+
+    tb("cur","📦 To deliver",toDel.length)+tb("pay","💰 Payment pending",payPend.length)+tb("past","📁 Past orders",past.length)+'</div>';
+  var list=ownTab==="past"?past:(ownTab==="pay"?payPend:toDel);
+  if(!list.length){$("list").innerHTML='<div class="empty">'+(ownTab==="past"?'No completed orders yet. Tap ✅ Complete order when an order is delivered and paid.':
+    (ownTab==="pay"?'No delivered orders waiting for payment. 🎉':'No orders waiting for delivery. 🎉'))+'</div>';return;}
   $("list").innerHTML=list.map(function(o){
     var b="";
     if(o.status==="New")b+='<button class="sm b-blue" onclick="setStatus(\''+o.id+'\',\'Accepted\')">✓ Accept order</button>';
