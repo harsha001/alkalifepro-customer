@@ -497,12 +497,20 @@ function custPaid(id){
 function invoiceAlert(){var b=$("banner");b.classList.add("show");try{if(navigator.vibrate)navigator.vibrate([200,100,200]);}catch(e){}setTimeout(function(){b.classList.remove("show");},5000);}
 var unsub=null, curWatch="";
 var linkUnsub=null,curGroup="";
-var custProd=PROD200,prodKey="",sizeTouched=false;
+var custProd=PROD200,prodKey="",sizeTouched=false,savedSize=PROD200,phoneSize="",sizePhone="";
+// Phone numbers whose dropdown starts on 500 ml. Stored as SHA-256 of "alkalife:<number>" because this file is public.
+var START500=["38d1e6fe0712b9520847a10c5a604d9ad31f5c94f8d508e41df7e7bfedf0375a"];
+function applySize(){if(sizeTouched)return;custProd=phoneSize||savedSize;$("sizeSel").value=custProd;} // never overwrite a size the customer picked
+function loadPhoneSize(){var p=($("phone").value||"").replace(/[^0-9]/g,"");if(p===sizePhone)return;sizePhone=p;phoneSize="";
+  if(p.length!==10||!(window.crypto&&crypto.subtle)){applySize();return;}
+  crypto.subtle.digest("SHA-256",new TextEncoder().encode("alkalife:"+p)).then(function(b){if(p!==sizePhone)return;
+    var h=Array.prototype.map.call(new Uint8Array(b),function(x){return ("0"+x.toString(16)).slice(-2);}).join("");
+    phoneSize=START500.indexOf(h)>=0?PROD500:"";applySize();}).catch(function(){applySize();});}
 function sizeChange(){sizeTouched=true;custProd=$("sizeSel").value||PROD200;}
 function sizeName(p){return is500(p)?"500 ml":is250(p)?"250 ml":"200 ml";}
 function loadCustProd(){var n=($("name")&&$("name").value||"").trim();var k=n?coKey(n):"";if(!k||k===prodKey)return;prodKey=k;
-  db.collection("prices").doc(k).get().then(function(d){var p=(d&&d.exists&&d.data().product)||PROD200;if(k!==prodKey||sizeTouched)return; // never overwrite a size the customer picked
-    custProd=is500(p)?PROD500:is250(p)?PROD250:PROD200;$("sizeSel").value=custProd;}).catch(function(){});}
+  db.collection("prices").doc(k).get().then(function(d){var p=(d&&d.exists&&d.data().product)||PROD200;if(k!==prodKey)return;
+    savedSize=is500(p)?PROD500:is250(p)?PROD250:PROD200;applySize();}).catch(function(){});}
 // FSSAI licence card — shown only to customers the owner ticked
 var fssaiMeta=null;
 db.collection("counters").doc("fssai").onSnapshot(function(d){fssaiMeta=d.exists?d.data():null;drawFssai();},function(){});
@@ -517,7 +525,7 @@ function drawFssai(){var b=$("fssaiBox");if(!b)return;if(!fssaiForMe()){b.innerH
 function fssaiOpen(how){var m=fssaiMeta;if(!m)return;var name=m.filename||"FSSAI-licence.pdf";pdfBusy(true,"Opening licence…");
   loadFssaiPdf(m).then(function(d){pdfBusy(false);if(how==="dl")downloadPdf(d,name);else openStoredPdf(d,name);})
   .catch(function(){pdfBusy(false);alert("Could not open the licence. Check internet and try again.");});}
-function watchMine(){loadCustProd();drawFssai();
+function watchMine(){loadPhoneSize();loadCustProd();drawFssai();
   var p=$("phone").value.trim();if(!p||p===curWatch)return;
   curWatch=p;curGroup="";firstMine=true;$("conn").style.display="block";mine=[];renderMine();
   if(linkUnsub){linkUnsub();linkUnsub=null;}
