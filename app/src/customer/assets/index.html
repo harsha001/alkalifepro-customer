@@ -498,14 +498,15 @@ function invoiceAlert(){var b=$("banner");b.classList.add("show");try{if(navigat
 var unsub=null, curWatch="";
 var linkUnsub=null,curGroup="";
 var custProd=PROD200,prodKey="",sizeTouched=false,savedSize=PROD200,phoneSize="",sizePhone="";
-// Phone numbers whose dropdown starts on 500 ml. Stored as SHA-256 of "alkalife:<number>" because this file is public.
-var START500=["38d1e6fe0712b9520847a10c5a604d9ad31f5c94f8d508e41df7e7bfedf0375a"];
+// Phone numbers whose dropdown starts on a set size. Stored as SHA-256 of "alkalife:<number>" because this file is public.
+var START_SIZE={"38d1e6fe0712b9520847a10c5a604d9ad31f5c94f8d508e41df7e7bfedf0375a":PROD500,
+  "f9f385d0cdc30b896e95961d1ffb28d76d9b9479e27b1b986fbffccb1e683234":PROD250};
 function applySize(){if(sizeTouched)return;custProd=phoneSize||savedSize;$("sizeSel").value=custProd;} // never overwrite a size the customer picked
 function loadPhoneSize(){var p=($("phone").value||"").replace(/[^0-9]/g,"");if(p===sizePhone)return;sizePhone=p;phoneSize="";
   if(p.length!==10||!(window.crypto&&crypto.subtle)){applySize();return;}
   crypto.subtle.digest("SHA-256",new TextEncoder().encode("alkalife:"+p)).then(function(b){if(p!==sizePhone)return;
     var h=Array.prototype.map.call(new Uint8Array(b),function(x){return ("0"+x.toString(16)).slice(-2);}).join("");
-    phoneSize=START500.indexOf(h)>=0?PROD500:"";applySize();}).catch(function(){applySize();});}
+    phoneSize=START_SIZE[h]||"";applySize();}).catch(function(){applySize();});}
 function sizeChange(){sizeTouched=true;custProd=$("sizeSel").value||PROD200;}
 function sizeName(p){return is500(p)?"500 ml":is250(p)?"250 ml":"200 ml";}
 function loadCustProd(){var n=($("name")&&$("name").value||"").trim();var k=n?coKey(n):"";if(!k||k===prodKey)return;prodKey=k;
