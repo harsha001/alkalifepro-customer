@@ -138,14 +138,13 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--blue);border-col
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script>
 var firebaseConfig={apiKey:"AIzaSyA6NcX9JIdzbZ03UGWjt0r-t1Ha4sGpurY",authDomain:"alkalife-pro.firebaseapp.com",projectId:"alkalife-pro",storageBucket:"alkalife-pro.firebasestorage.app",messagingSenderId:"89545435780",appId:"1:89545435780:web:4e84da24a3592974ce30d1"};
 firebase.initializeApp(firebaseConfig);var db=firebase.firestore();
 </script>
 
 
-<script type="text/plain" id="alkMain">
+<script>
 
 var LOGO=(document.querySelector('header img[alt="ALKALIFE PRO"]')||document.querySelector('header img:not(.hwa img)')||document.querySelector('header img')).src;
 var BIZ={name:"ALKALIFE PRO",addr:"401, Vaishnavi Apartments, Kondapur, Hyderabad",phone:"73309 22689",gst:"36JBKPK5470A1ZL",email:"alkalifepro@gmail.com",bank:"IndusInd Bank",acc:"252042612821",ifsc:"INDB0001522",upi:"7330922689@ptyes",signatory:"Harsha Vardhan"};
@@ -580,49 +579,5 @@ function recomputeReminder(){
   if(last>0&&myDays>0)setReminderAt(last+myDays*86400000);else setReminderAt(0);
 }
 watchMine();
-</script>
-<script>
-/* ALK-AUTH: sign in first, then start the app */
-(function(){
-var ROLE="",DEF_EMAIL="",TITLE="",STAFF=["owner@alkalifepro.app", "gst@alkalifepro.app", "supplier@alkalifepro.app", "driver@alkalifepro.app"];
-var started=false,auth=firebase.auth();
-function start(){if(started)return;started=true;var o=document.getElementById("alkLogin");if(o)o.parentNode.removeChild(o);
-  var s=document.createElement("script");s.text=document.getElementById("alkMain").text;(document.body||document.documentElement).appendChild(s);}
-function pass(u){try{if(window.AndroidApp&&AndroidApp.setAuth)AndroidApp.setAuth(u.refreshToken||"");}catch(e){}}
-function isStaff(u){return !!(u&&u.email&&STAFF.indexOf(String(u.email).toLowerCase())>=0);}
-window.alkSignOut=function(){auth.signOut().then(function(){try{if(window.AndroidApp&&AndroidApp.setAuth)AndroidApp.setAuth("");}catch(e){}location.reload();});};
-if(!ROLE){
-  auth.onAuthStateChanged(function(u){if(u){pass(u);start();}else{auth.signInAnonymously().catch(function(){start();});}});
-  setTimeout(start,12000);
-  return;
-}
-function showLogin(){
-  if(document.getElementById("alkLogin"))return;
-  var d=document.createElement("div");d.id="alkLogin";
-  d.style.cssText="position:fixed;inset:0;z-index:2147483000;background:#eef6fb;display:flex;align-items:center;justify-content:center;padding:20px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif";
-  d.innerHTML='<form id="alkLF" style="background:#fff;border-radius:16px;box-shadow:0 6px 24px rgba(0,0,0,.12);padding:22px;width:100%;max-width:360px;box-sizing:border-box">'+
-   '<div style="font-size:20px;font-weight:800;color:#0b5394;margin-bottom:4px">ALKALIFE PRO</div>'+
-   '<div style="font-size:15px;color:#444;margin-bottom:14px">'+TITLE+' sign-in (only once on this phone)</div>'+
-   '<label style="font-size:13px;color:#555">Email</label>'+
-   '<input id="alkLE" type="email" autocomplete="username" style="display:block;width:100%;box-sizing:border-box;font-size:16px;padding:10px;margin:4px 0 12px;border:1px solid #bbb;border-radius:10px">'+
-   '<label style="font-size:13px;color:#555">Password</label>'+
-   '<input id="alkLP" type="password" autocomplete="current-password" style="display:block;width:100%;box-sizing:border-box;font-size:16px;padding:10px;margin:4px 0 12px;border:1px solid #bbb;border-radius:10px">'+
-   '<button id="alkLB" type="submit" style="width:100%;font-size:16px;font-weight:700;padding:12px;border:0;border-radius:10px;background:#0b5394;color:#fff">Sign in</button>'+
-   '<div id="alkLX" style="color:#c00;font-size:14px;margin-top:10px;min-height:18px"></div>'+
-   '<a id="alkLS" href="#" style="display:block;text-align:center;color:#666;font-size:13px;margin-top:6px">Not now (works only until sign-in becomes required)</a></form>';
-  (document.body||document.documentElement).appendChild(d);
-  document.getElementById("alkLE").value=DEF_EMAIL;
-  document.getElementById("alkLS").onclick=function(ev){ev.preventDefault();start();return false;};
-  document.getElementById("alkLF").onsubmit=function(ev){ev.preventDefault();
-    var e=document.getElementById("alkLE").value.trim().toLowerCase(),p=document.getElementById("alkLP").value,b=document.getElementById("alkLB"),x=document.getElementById("alkLX");
-    if(STAFF.indexOf(e)<0){x.textContent="This email is not an ALKALIFE PRO staff login.";return false;}
-    if(!p){x.textContent="Enter the password.";return false;}
-    b.disabled=true;b.textContent="Signing in…";x.textContent="";
-    auth.signInWithEmailAndPassword(e,p).catch(function(er){b.disabled=false;b.textContent="Sign in";
-      var c=(er&&er.code)||"";x.textContent=(c.indexOf("network")>=0)?"No internet. Try again.":(c.indexOf("too-many")>=0)?"Too many tries. Wait a few minutes.":"Wrong email or password.";});
-    return false;};
-}
-auth.onAuthStateChanged(function(u){if(isStaff(u)){pass(u);start();}else if(u){auth.signOut();}else if(!started){showLogin();}});
-})();
 </script>
 </body></html>
