@@ -128,9 +128,14 @@ function fmt(ms){try{return new Date(ms).toLocaleString('en-IN',{day:'numeric',m
 function fmtD(ms){try{return new Date(ms).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});}catch(e){return "";}}
 function phoneKey(p){return String(p||"").replace(/\D/g,"")||"unknown";}
 function coKey(s){return (String(s||"").trim().toLowerCase().replace(/[^a-z0-9]+/g,"_"))||"unknown";}
-var PROD200="200ml Box (48 bottles)",PROD250="250ml Box (35 bottles)";
-function bottlesIn(p){return /250/.test(String(p||""))?35:48;}
+var PROD200="200ml Box (48 bottles)",PROD250="250ml Box (35 bottles)",PROD500="500ml Box (24 bottles)";
+function bottlesIn(p){return is500(p)?24:is250(p)?35:48;}
 function is250(p){return /250/.test(String(p||""));}
+function is500(p){return /500/.test(String(p||""));}
+function sizeTag(p){return is500(p)?"500 ML":is250(p)?"250 ML":"";} // 200 ml is the normal size, so it has no tag
+function sizeCol(p){return is500(p)?"#7C3AED":"#F97316";}
+function sizePill(t){return t?' <span class="pill" style="background:'+sizeCol(t)+';color:#fff">'+esc(t)+'</span>':'';}
+function addTag(cur,p){var t=sizeTag(p);if(!t)return cur||"";return !cur?t:(cur.indexOf(t)>=0?cur:cur+" + "+t);}
 function tabsHtml(tab,nCur,nPast,fn,curLbl,pastLbl){
   function t(k,l,n){var on=tab===k;return '<button onclick="'+fn+'(\''+k+'\')" style="flex:1;border:0;border-radius:10px;padding:11px 6px;font-size:14px;font-weight:800;background:'+(on?'#1D4ED8':'transparent')+';color:'+(on?'#fff':'var(--mute)')+'">'+l+' ('+n+')</button>';}
   return '<div style="display:flex;gap:6px;background:#E2E8F0;border-radius:12px;padding:4px;margin:4px 0 10px">'+t("cur",curLbl,nCur)+t("past",pastLbl,nPast)+'</div>';}
@@ -323,7 +328,7 @@ function tripHtml(t,ti,cur){var stops=t.stops||[],done=stops.filter(function(s){
     stops.map(function(s,i){return '<div style="display:flex;gap:10px;align-items:flex-start;padding:12px 4px;border-bottom:1px solid var(--line)'+(s.done?';opacity:.55':'')+'">'+
       badge(s.done?"✓":letter(i),s.done?"#16A34A":"#DC2626")+
       '<div style="flex:1;min-width:0"><b style="font-size:16px'+(s.done?';text-decoration:line-through':'')+'">'+esc(s.name)+'</b>'+
-        (s.big?' <span class="pill" style="background:#F97316;color:#fff">250 ML</span>':'')+
+        sizePill(s.tag||(s.big?'250 ML':''))+
         '<div style="font-size:13px;color:var(--mute)">'+(+s.boxes||0)+' box'+((+s.boxes||0)===1?'':'es')+(s.product?' · '+esc(s.product):'')+'</div>'+
         (s.done?'<div style="font-size:12px;color:#16A34A;font-weight:700">Delivered '+fmt(s.doneAt)+'</div>':(cur?'':'<div style="font-size:12px;color:#C2410C;font-weight:700">Not delivered</div>'))+
         '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">'+

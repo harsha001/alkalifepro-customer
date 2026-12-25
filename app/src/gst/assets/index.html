@@ -132,9 +132,14 @@ function fmt(ms){try{return new Date(ms).toLocaleString('en-IN',{day:'numeric',m
 function fmtD(ms){try{return new Date(ms).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});}catch(e){return "";}}
 function phoneKey(p){return String(p||"").replace(/\D/g,"")||"unknown";}
 function coKey(s){return (String(s||"").trim().toLowerCase().replace(/[^a-z0-9]+/g,"_"))||"unknown";}
-var PROD200="200ml Box (48 bottles)",PROD250="250ml Box (35 bottles)";
-function bottlesIn(p){return /250/.test(String(p||""))?35:48;}
+var PROD200="200ml Box (48 bottles)",PROD250="250ml Box (35 bottles)",PROD500="500ml Box (24 bottles)";
+function bottlesIn(p){return is500(p)?24:is250(p)?35:48;}
 function is250(p){return /250/.test(String(p||""));}
+function is500(p){return /500/.test(String(p||""));}
+function sizeTag(p){return is500(p)?"500 ML":is250(p)?"250 ML":"";} // 200 ml is the normal size, so it has no tag
+function sizeCol(p){return is500(p)?"#7C3AED":"#F97316";}
+function sizePill(t){return t?' <span class="pill" style="background:'+sizeCol(t)+';color:#fff">'+esc(t)+'</span>':'';}
+function addTag(cur,p){var t=sizeTag(p);if(!t)return cur||"";return !cur?t:(cur.indexOf(t)>=0?cur:cur+" + "+t);}
 function tabsHtml(tab,nCur,nPast,fn,curLbl,pastLbl){
   function t(k,l,n){var on=tab===k;return '<button onclick="'+fn+'(\''+k+'\')" style="flex:1;border:0;border-radius:10px;padding:11px 6px;font-size:14px;font-weight:800;background:'+(on?'#1D4ED8':'transparent')+';color:'+(on?'#fff':'var(--mute)')+'">'+l+' ('+n+')</button>';}
   return '<div style="display:flex;gap:6px;background:#E2E8F0;border-radius:12px;padding:4px;margin:4px 0 10px">'+t("cur",curLbl,nCur)+t("past",pastLbl,nPast)+'</div>';}
@@ -544,7 +549,7 @@ function addInv(mk){var now=new Date(),d=now;
     '<div id="aCalc" style="margin-top:10px;background:#F8FAFC;border-radius:10px;padding:10px;font-size:13px">Enter the invoice value to see the taxes.</div>'+
     '<details style="margin-top:10px"><summary style="font-weight:700;color:#1D4ED8">More details for the PDF (optional)</summary>'+
       '<label>Number of boxes</label><input id="aBoxes" type="number" inputmode="numeric" placeholder="e.g. 10">'+
-      '<label>Bottle size</label><select id="aProd"><option value="'+PROD200+'">'+PROD200+'</option><option value="'+PROD250+'">'+PROD250+'</option></select>'+
+      '<label>Bottle size</label><select id="aProd"><option value="'+PROD200+'">'+PROD200+'</option><option value="'+PROD250+'">'+PROD250+'</option><option value="'+PROD500+'">'+PROD500+'</option></select>'+
       '<label>Customer address</label><input id="aAddr" placeholder="Optional"></details>'+
     '<button class="save" style="background:#047857" onclick="saveNewInv()">💾 Add invoice</button><button class="cancel" onclick="closeSheet()">Cancel</button>';
   $("scrim").classList.add("open");}

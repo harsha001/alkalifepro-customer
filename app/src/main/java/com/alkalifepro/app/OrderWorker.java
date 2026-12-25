@@ -178,12 +178,12 @@ public class OrderWorker extends Worker {
             }
             case 2: return co + " reported a payment — please verify";
             case 3: return "Supplier accepted the order for " + co;
-            case 4: return (str(f, "product").contains("250") ? "250 ML ORDER — " : "") + co + " — " + boxes + " box" + (boxes == 1 ? "" : "es") + ". Tap to accept.";
+            case 4: return (str(f, "product").contains("500") ? "500 ML ORDER — " : str(f, "product").contains("250") ? "250 ML ORDER — " : "") + co + " — " + boxes + " box" + (boxes == 1 ? "" : "es") + ". Tap to accept.";
             case 5: return "Your invoice is ready. Tap to view and pay.";
             case 6: return "ALKALIFE PRO accepted your order. Thank you!";
             case 8: return co + " — new delivery location. Tap Open in Maps.";
             case 9: return co + " — sticker PDF is ready to view.";
-            case 10: return (str(f, "product").contains("250") ? "250 ML ORDER — " : "") + co + " — now " + boxes + " box" + (boxes == 1 ? "" : "es") + ". Please check the order.";
+            case 10: return (str(f, "product").contains("500") ? "500 ML ORDER — " : str(f, "product").contains("250") ? "250 ML ORDER — " : "") + co + " — now " + boxes + " box" + (boxes == 1 ? "" : "es") + ". Please check the order.";
             case 13: return "The supplier sent you a new delivery trip. Open Alkalife Driver for the stops and Google Maps directions.";
             case 12: return co + " — final payment recorded. If it went to Alkalife a/c, the invoice is now in Alkalife GST.";
             case 11: return "Your order is now " + boxes + " box" + (boxes == 1 ? "" : "es") + ". Open the app to see the details.";

@@ -137,9 +137,14 @@ function fmt(ms){try{return new Date(ms).toLocaleString('en-IN',{day:'numeric',m
 function fmtD(ms){try{return new Date(ms).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});}catch(e){return "";}}
 function phoneKey(p){return String(p||"").replace(/\D/g,"")||"unknown";}
 function coKey(s){return (String(s||"").trim().toLowerCase().replace(/[^a-z0-9]+/g,"_"))||"unknown";}
-var PROD200="200ml Box (48 bottles)",PROD250="250ml Box (35 bottles)";
-function bottlesIn(p){return /250/.test(String(p||""))?35:48;}
+var PROD200="200ml Box (48 bottles)",PROD250="250ml Box (35 bottles)",PROD500="500ml Box (24 bottles)";
+function bottlesIn(p){return is500(p)?24:is250(p)?35:48;}
 function is250(p){return /250/.test(String(p||""));}
+function is500(p){return /500/.test(String(p||""));}
+function sizeTag(p){return is500(p)?"500 ML":is250(p)?"250 ML":"";} // 200 ml is the normal size, so it has no tag
+function sizeCol(p){return is500(p)?"#7C3AED":"#F97316";}
+function sizePill(t){return t?' <span class="pill" style="background:'+sizeCol(t)+';color:#fff">'+esc(t)+'</span>':'';}
+function addTag(cur,p){var t=sizeTag(p);if(!t)return cur||"";return !cur?t:(cur.indexOf(t)>=0?cur:cur+" + "+t);}
 function tabsHtml(tab,nCur,nPast,fn,curLbl,pastLbl){
   function t(k,l,n){var on=tab===k;return '<button onclick="'+fn+'(\''+k+'\')" style="flex:1;border:0;border-radius:10px;padding:11px 6px;font-size:14px;font-weight:800;background:'+(on?'#1D4ED8':'transparent')+';color:'+(on?'#fff':'var(--mute)')+'">'+l+' ('+n+')</button>';}
   return '<div style="display:flex;gap:6px;background:#E2E8F0;border-radius:12px;padding:4px;margin:4px 0 10px">'+t("cur",curLbl,nCur)+t("past",pastLbl,nPast)+'</div>';}
@@ -422,7 +427,7 @@ function sendTripToDriver(){var t=window._lastTrip;if(!t||!t.seq.length)return;
   var L=function(n){return String.fromCharCode(65+n);};
   var trip={id:"t"+Date.now(),sentAt:Date.now(),start:{label:ROUTE_START.label,lat:ROUTE_START.lat,lng:ROUTE_START.lng},
     parts:t.parts.map(function(p){return {url:p.url,label:L(p.from)+(p.to>p.from?"–"+L(p.to):"")};}),
-    stops:t.seq.map(function(x){var s=x.s;return {key:s.key,name:s.name,boxes:+s.boxes||0,big:!!s.big,product:s.product||"",addr:s.addr||"",lat:x.ll?x.ll.lat:null,lng:x.ll?x.ll.lng:null,
+    stops:t.seq.map(function(x){var s=x.s;return {key:s.key,name:s.name,boxes:+s.boxes||0,big:!!s.big,tag:s.tag||"",product:s.product||"",addr:s.addr||"",lat:x.ll?x.ll.lat:null,lng:x.ll?x.ll.lng:null,
       text:x.text||"",ids:s.ids||[],done:false};})};
   var ref=db.collection("counters").doc("driverTrips");
   db.runTransaction(function(tx){return tx.get(ref).then(function(d){var all=(d.exists&&d.data().trips)||[];all.unshift(trip);tx.set(ref,{trips:all.slice(0,60),sentAt:trip.sentAt,updatedAt:trip.sentAt});});})
@@ -451,7 +456,7 @@ function drawRoutePick(){if(!$("sheet"))return;var stops=routeAll(),t=todayYmd()
   var rows=stops.map(function(s){var st=stopState(s.addr),dis=!s.addr;
     return '<label style="display:flex;align-items:center;gap:12px;padding:11px 4px;border-bottom:1px solid var(--line);margin:0'+(dis?';opacity:.55':'')+'">'+
       '<input type="checkbox" '+(dis?'disabled ':'')+(routeSel[s.key]&&!dis?'checked ':'')+'onchange="routeTick(\''+s.key+'\',this.checked)" style="width:22px;height:22px;flex:0 0 auto">'+
-      '<span style="flex:1"><b style="font-size:15px">'+esc(s.name)+'</b>'+(s.big?' <span class="pill" style="background:#F97316;color:#fff">250 ML</span>':'')+
+      '<span style="flex:1"><b style="font-size:15px">'+esc(s.name)+'</b>'+sizePill(s.tag||(s.big?'250 ML':''))+
       (s.extra?' <span class="pill" style="background:#DCFCE7;color:#047857">➕ Added</span> <a href="javascript:void 0" onclick="event.preventDefault();routeRemoveExtra(\''+s.key+'\')" style="font-size:12px;color:var(--red);font-weight:800">✕ Remove</a>':'')+
       (s.sub?'<br><span style="font-size:12px;color:var(--mute)">'+esc(s.sub)+'</span>':'')+
       (s.date?'<br><span style="font-size:12px;font-weight:700;color:'+(s.date===t?'#047857':'#1D4ED8')+'">📅 '+routeDayLbl(s.date)+'</span>':'')+
@@ -483,7 +488,7 @@ function showRoute(){var stops=routeAll().filter(function(s){return routeSel[s.k
   var list='<div style="display:flex;gap:10px;align-items:center;padding:10px 4px;border-bottom:1px solid var(--line)">'+badge("A","#047857")+'<b style="color:#047857">Start — '+startName()+'</b></div>'+
     seq.map(function(x,i){return '<div style="display:flex;gap:10px;align-items:flex-start;padding:10px 4px;border-bottom:1px solid var(--line)">'+
       badge(letter(i),"#DC2626")+
-      '<div style="flex:1"><b>'+esc(x.s.name)+'</b>'+(x.s.big?' <span class="pill" style="background:#F97316;color:#fff">250 ML</span>':'')+(x.s.sub?'<br><span style="font-size:12px;color:var(--mute)">'+esc(x.s.sub)+'</span>':'')+
+      '<div style="flex:1"><b>'+esc(x.s.name)+'</b>'+sizePill(x.s.tag||(x.s.big?'250 ML':''))+(x.s.sub?'<br><span style="font-size:12px;color:var(--mute)">'+esc(x.s.sub)+'</span>':'')+
       (x.ll?'<br><span style="font-size:12px;font-weight:700;color:#1D4ED8">📏 about '+(Math.round(x.d0*1.3*10)/10)+' km from start</span>':'')+
       (x.text?'<br><span style="font-size:12px;color:#B45309">📝 By address text — placed last</span>':'')+'</div>'+
       '<a class="sm b-teal" style="text-decoration:none;flex:0 0 46px;width:46px;min-width:0;padding:8px 0;text-align:center" href="'+mapsLink(x.s.addr)+'">📍</a></div>';}).join("");
@@ -511,7 +516,7 @@ function routeExtraPool(){var by={};sorders.slice().sort(function(a,b){return (a
 function routeSource(){var by={},out=[];
   sorders.filter(function(o){return !supDone(o);}).forEach(function(o){var k=coKey(o.company),addr=String(o.address||"").trim();
     var x=by[k];if(!x){x=by[k]={key:k,name:o.company,addr:addr,boxes:0,big:false,date:"",n:0,ids:[],contact:"",product:o.product||""};out.push(x);}
-    if(!x.addr&&addr)x.addr=addr;x.boxes+=(+o.boxes||0);x.n++;x.ids.push(o.id);if(!x.contact&&o.contactPhone)x.contact=o.contactPhone;if(is250(o.product))x.big=true;
+    if(!x.addr&&addr)x.addr=addr;x.boxes+=(+o.boxes||0);x.n++;x.ids.push(o.id);if(!x.contact&&o.contactPhone)x.contact=o.contactPhone;if(is250(o.product))x.big=true;x.tag=addTag(x.tag,o.product);
     var d=o.supDeliveryDate||"";if(d&&(!x.date||d<x.date))x.date=d;});
   out.forEach(function(x){x.sub=x.boxes+" box"+(x.boxes>1?"es":"")+(x.n>1?" · "+x.n+" orders":"");});
   var t=todayYmd();out.sort(function(a,b){var ra=a.date===t?0:a.date?1:2,rb=b.date===t?0:b.date?1:2;if(ra!==rb)return ra-rb;if(a.date!==b.date)return a.date<b.date?-1:1;return String(a.name).localeCompare(String(b.name));});
@@ -534,9 +539,9 @@ function render(){
     if(o.sticker)b+='<button class="sm b-violet" onclick="supSticker(\''+o.id+'\')">📎 Sticker PDF</button><button class="sm" style="background:#25D366;color:#fff" onclick="supShareSticker(\''+o.id+'\')">💬 Sticker on WhatsApp</button>';
     if(o.contactPhone)b+='<a class="sm b-green" style="text-decoration:none" href="tel:'+esc(o.contactPhone)+'">📞 Call '+esc(o.contactPhone)+'</a>';
     var ph=o.completed?'<span class="pill p-done">✅ COMPLETED</span>':o.supDelivered?'<span class="pill p-done">📦 DELIVERED</span>':acc?'<span class="pill p-done">ACCEPTED</span>':'<span class="pill p-new">NEW</span>';
-    var big=is250(o.product);if(big)ph='<span class="pill" style="background:#F97316;color:#fff;font-size:13px">250 ML</span><br>'+ph;
-    return '<div class="card"'+(big?' style="border:3px solid #F97316;background:#FFF7ED"':'')+'>'+(big?'<div style="background:#F97316;color:#fff;font-weight:800;border-radius:8px;padding:6px 10px;margin-bottom:8px;text-align:center">⚠ 250 ML ORDER</div>':'')+'<div class="row"><div><div class="nm">'+esc(o.company)+'</div>'+
-      '<div style="font-size:13px;'+(big?'color:#C2410C;font-weight:800':'color:var(--mute)')+'">'+esc(o.product||PROD200)+' &#183; '+esc(o.boxes)+' box'+(o.boxes>1?'es':'')+'</div>'+
+    var big=sizeTag(o.product),col=sizeCol(o.product);if(big)ph='<span class="pill" style="background:'+col+';color:#fff;font-size:13px">'+big+'</span><br>'+ph;
+    return '<div class="card"'+(big?' style="border:3px solid '+col+';background:'+(is500(o.product)?'#F5F3FF':'#FFF7ED')+'"':'')+'>'+(big?'<div style="background:'+col+';color:#fff;font-weight:800;border-radius:8px;padding:6px 10px;margin-bottom:8px;text-align:center">⚠ '+big+' ORDER</div>':'')+'<div class="row"><div><div class="nm">'+esc(o.company)+'</div>'+
+      '<div style="font-size:13px;'+(big?'color:'+(is500(o.product)?'#6D28D9':'#C2410C')+';font-weight:800':'color:var(--mute)')+'">'+esc(o.product||PROD200)+' &#183; '+esc(o.boxes)+' box'+(o.boxes>1?'es':'')+'</div>'+
       (o.address?'<div style="font-size:12px;color:var(--text);margin-top:2px">📍 '+esc(o.address)+'</div>':'')+
       (o.contactPhone?'<div style="font-size:13px;color:#15803D;font-weight:700;margin-top:2px">📞 Delivery contact: '+esc(o.contactPhone)+'</div>':'')+
       '<div style="font-size:12px;color:var(--mute)">'+fmt(o.createdAt||o.sentAt)+'</div></div>'+
@@ -564,10 +569,10 @@ function bulkOptions(){var t=new Date();t.setHours(0,0,0,0);var o='<option value
 function openBulkDate(){
   var list=sorders.filter(function(o){return o.supStatus==="accepted"&&!supDone(o);});
   var waiting=sorders.filter(function(o){return o.supStatus!=="accepted"&&!supDone(o);}).length;
-  var rows=list.map(function(o){var big=is250(o.product);var cur=o.supDeliveryTs?new Date(o.supDeliveryTs).toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short"}):"";
+  var rows=list.map(function(o){var big=sizeTag(o.product);var cur=o.supDeliveryTs?new Date(o.supDeliveryTs).toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short"}):"";
     return '<label style="display:flex;align-items:center;gap:12px;padding:11px 4px;border-bottom:1px solid var(--line);margin:0">'+
       '<input type="checkbox" class="bdChk" value="'+o.id+'" onchange="bulkCount()" style="width:22px;height:22px;flex:0 0 auto">'+
-      '<span style="flex:1"><b style="font-size:15px">'+esc(o.company)+'</b>'+(big?' <span class="pill" style="background:#F97316;color:#fff">250 ML</span>':'')+
+      '<span style="flex:1"><b style="font-size:15px">'+esc(o.company)+'</b>'+sizePill(big)+
       '<br><span style="font-size:12px;color:var(--mute)">'+esc(o.boxes)+' box'+(o.boxes>1?'es':'')+(o.address?' · 📍 location':'')+'</span>'+
       (cur?'<br><span style="font-size:12px;color:#047857;font-weight:700">Now: '+cur+'</span>':'<br><span style="font-size:12px;color:#C2410C;font-weight:700">No date yet</span>')+'</span></label>';}).join("");
   $("sheet").innerHTML='<h3>📅 Set delivery date</h3><div style="font-size:12px;color:var(--mute)">Tick the customers you will deliver to on the same day, choose the date, and save.</div>'+
