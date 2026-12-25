@@ -2,6 +2,7 @@ package com.alkalifepro.app;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -424,6 +425,17 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void setMyId(final String phone) {
             try { getSharedPreferences("alk_notify", MODE_PRIVATE).edit().putString("myId", phone == null ? "" : phone).apply(); } catch (Exception ignored) {}
+        }
+
+        // Sign-in token for the background order checks (database now needs a login).
+        @JavascriptInterface
+        public void setAuth(final String refreshToken) {
+            try {
+                String rt = refreshToken == null ? "" : refreshToken;
+                SharedPreferences.Editor e = getSharedPreferences("alk_notify", MODE_PRIVATE).edit();
+                if (!rt.equals(getSharedPreferences("alk_notify", MODE_PRIVATE).getString("rt", ""))) e.putString("idt", "").putLong("idtExp", 0);
+                e.putString("rt", rt).apply();
+            } catch (Exception ignored) {}
         }
 
         // Any file (e.g. the GST Excel sheet): write it, then share with the normal share sheet.

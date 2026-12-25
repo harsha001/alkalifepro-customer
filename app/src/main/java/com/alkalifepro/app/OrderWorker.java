@@ -199,6 +199,41 @@ public class OrderWorker extends Worker {
         return co;
     }
 
+    // Turns the saved sign-in (refresh token from the app) into a short-lived ID token.
+    String idToken() {
+        try {
+            SharedPreferences p = prefs();
+            String rt = p.getString("rt", "");
+            if (rt.length() == 0) return "";
+            String idt = p.getString("idt", "");
+            if (idt.length() > 0 && System.currentTimeMillis() < p.getLong("idtExp", 0)) return idt;
+            HttpURLConnection c = (HttpURLConnection) new URL("https://securetoken.googleapis.com/v1/token?key=" + API_KEY).openConnection();
+            c.setRequestMethod("POST");
+            c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(20000);
+            c.setDoOutput(true);
+            OutputStream os = c.getOutputStream();
+            os.write(("grant_type=refresh_token&refresh_token=" + java.net.URLEncoder.encode(rt, "UTF-8")).getBytes("UTF-8"));
+            os.close();
+            if (c.getResponseCode() != 200) { c.disconnect(); return ""; }
+            BufferedReader br = new BufferedReader(new InputStreamReader(c.getInputStream(), "UTF-8"));
+            StringBuilder sb = new StringBuilder();
+            String line;
+            while ((line = br.readLine()) != null) sb.append(line);
+            br.close();
+            c.disconnect();
+            JSONObject j = new JSONObject(sb.toString());
+            idt = j.optString("id_token", "");
+            long exp = System.currentTimeMillis() + (Math.max(300, j.optLong("expires_in", 3600)) - 120) * 1000L;
+            SharedPreferences.Editor e = p.edit().putString("idt", idt).putLong("idtExp", exp);
+            String nrt = j.optString("refresh_token", "");
+            if (nrt.length() > 0) e.putString("rt", nrt);
+            e.apply();
+            return idt;
+        } catch (Exception e) { return ""; }
+    }
+
     JSONArray runQuery(String collection, String tsField, double afterTs) throws Exception {
         JSONObject fieldFilter = new JSONObject()
             .put("field", new JSONObject().put("fieldPath", tsField))
@@ -216,6 +251,8 @@ public class OrderWorker extends Worker {
         HttpURLConnection c = (HttpURLConnection) new URL(RUN_URL).openConnection();
         c.setRequestMethod("POST");
         c.setRequestProperty("Content-Type", "application/json");
+        String tok = idToken();
+        if (tok.length() > 0) c.setRequestProperty("Authorization", "Bearer " + tok);
         c.setConnectTimeout(15000);
         c.setReadTimeout(20000);
         c.setDoOutput(true);

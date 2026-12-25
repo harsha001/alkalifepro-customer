@@ -1,15 +1,44 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Collections used by the ALKALIFE PRO customer, owner and supplier apps.
-    // No expiry date. Anything not in this list is blocked.
+    // Login needed for everything.
+    //  - Staff logins (owner / gst / supplier / driver) can use all ALKALIFE PRO collections.
+    //  - Customer app (quiet automatic login) can only read what it shows, place new
+    //    orders, mark its own payment, and share its location.
+    //  - No login at all = blocked. Anything not listed = blocked.
+    function signedIn() { return request.auth != null; }
+    function staff() {
+      return signedIn() && request.auth.token.email in [
+        'owner@alkalifepro.app', 'gst@alkalifepro.app',
+        'supplier@alkalifepro.app', 'driver@alkalifepro.app'
+      ];
+    }
+
     match /{col}/{docId} {
-      allow read, write: if col in [
+      allow read, write: if staff() && col in [
         'orders', 'supplierOrders', 'announcements',
         'customers', 'customerList', 'leads', 'phoneLinks',
         'callDefaults', 'addrDefaults', 'contactDefaults', 'reminderDays',
         'prices', 'stickerDefaults', 'trash', 'billGroups', 'geoCache', 'counters', 'gstNumbers'
       ];
+    }
+
+    // Customer app
+    match /orders/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.status == 'New';
+      allow update: if signedIn() && request.resource.data.diff(resource.data).affectedKeys()
+                        .hasOnly(['customerPaid', 'claimedAt', 'payProof']);
+    }
+    match /announcements/{id}   { allow read: if signedIn(); }
+    match /phoneLinks/{id}      { allow read: if signedIn(); }
+    match /prices/{id}          { allow read: if signedIn(); }
+    match /reminderDays/{id}    { allow read: if signedIn(); }
+    match /stickerDefaults/{id} { allow read: if signedIn(); }
+    match /counters/{id}        { allow read: if signedIn() && (id == 'fssai' || id.matches('fssai_p[0-9]+')); }
+    match /addrDefaults/{id} {
+      allow read: if signedIn();
+      allow write: if signedIn() && request.resource.data.keys().hasOnly(['company', 'address', 'updatedAt']);
     }
   }
 }
