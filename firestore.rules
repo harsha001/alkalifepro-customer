@@ -1,15 +1,55 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Collections used by the ALKALIFE PRO customer, owner and supplier apps.
-    // No expiry date. Anything not in this list is blocked.
-    match /{col}/{docId} {
-      allow read, write: if col in [
+    // ALKALIFE PRO rules (no login).
+    //  - Only the collections the apps use; anything else is blocked.
+    //  - Nothing important can be deleted unless a copy was first put in Trash (owner app does this).
+    //  - Trash copies can't be wiped: they go only when restored, or after 30 days.
+    //  - New orders must have a company name and a sensible number of boxes.
+    function known(c) {
+      return c in [
         'orders', 'supplierOrders', 'announcements',
         'customers', 'customerList', 'leads', 'phoneLinks',
         'callDefaults', 'addrDefaults', 'contactDefaults', 'reminderDays',
         'prices', 'stickerDefaults', 'trash', 'billGroups', 'geoCache', 'counters', 'gstNumbers'
       ];
+    }
+    function inTrash(c, id) {
+      return existsAfter(/databases/$(database)/documents/trash/$(c + '__' + id));
+    }
+
+    match /{col}/{docId} {
+      allow read: if known(col);
+      allow create, update: if known(col) && !(col in ['orders', 'trash']);
+      allow delete: if known(col) && col != 'trash' &&
+        (col in ['prices', 'stickerDefaults', 'phoneLinks', 'leads'] || inTrash(col, docId));
+    }
+
+    match /orders/{id} {
+      allow update: if true;
+      allow create: if request.resource.data.company is string
+        && request.resource.data.company.size() > 0
+        && request.resource.data.company.size() <= 200
+        && (!('boxes' in request.resource.data)
+            || (request.resource.data.boxes is number
+                && request.resource.data.boxes >= 0
+                && request.resource.data.boxes <= 10000));
+    }
+
+    match /trash/{id} {
+      allow create: if request.resource.data.col is string
+        && request.resource.data.docId is string
+        && request.resource.data.deletedAt is number
+        && id == request.resource.data.col + '__' + request.resource.data.docId;
+      // "Delete forever" only hides it; a newer copy of the same item may replace an older one.
+      allow update: if (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hidden'])
+                        && request.resource.data.hidden == true)
+        || (request.resource.data.col == resource.data.col
+            && request.resource.data.docId == resource.data.docId
+            && request.resource.data.deletedAt is number
+            && request.resource.data.deletedAt > resource.data.deletedAt);
+      allow delete: if resource.data.deletedAt < request.time.toMillis() - 30 * 86400000
+        || existsAfter(/databases/$(database)/documents/$(resource.data.col)/$(resource.data.docId));
     }
   }
 }
