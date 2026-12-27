@@ -605,9 +605,12 @@ function supUndoDelivered(id){if(!confirm("Move this order back to Current?"))re
   db.collection("supplierOrders").doc(id).update({supDelivered:false}).catch(function(){alert("Could not update. Check internet.");});}
 function accept(id){db.collection("supplierOrders").doc(id).update({supStatus:"accepted",acceptedAt:Date.now()}).catch(function(){alert("Could not accept. Check internet.");});}
 function supPdf(id){var o=null;for(var i=0;i<sorders.length;i++){if(sorders[i].id===id){o=sorders[i];break;}}if(o)saveSupPdf(o);}
+function loadSticker(key){return db.collection("stickerDefaults").doc(key).get().then(function(d){if(!d.exists)return null;var s=d.data();if(s.pdf)return s;if(!(s.parts>0))return null;
+  var ps=[];for(var i=0;i<s.parts;i++)ps.push(db.collection("counters").doc("stk_"+key+"_p"+i).get());
+  return Promise.all(ps).then(function(a){var t="";for(var i=0;i<a.length;i++){var x=a[i].exists&&a[i].data();if(!x||x.v!==s.ver)throw new Error("part missing");t+=x.d;}var r={};for(var k in s)r[k]=s[k];r.pdf=t;return r;});});}
 function supShareSticker(id){var o=null;for(var i=0;i<sorders.length;i++){if(sorders[i].id===id){o=sorders[i];break;}}if(!o)return;
-  db.collection("stickerDefaults").doc(coKey(o.company)).get().then(function(d){if(d.exists&&d.data().pdf){shareStoredPdf(d.data().pdf,d.data().filename||(o.company+" sticker.pdf"),"Sticker for "+o.company);}else{alert("Sticker not available.");}}).catch(function(){alert("Could not load the sticker. Check internet.");});}
-function supSticker(id){var o=null;for(var i=0;i<sorders.length;i++){if(sorders[i].id===id){o=sorders[i];break;}}if(!o)return;db.collection("stickerDefaults").doc(coKey(o.company)).get().then(function(d){if(d.exists&&d.data().pdf){openStoredPdf(d.data().pdf,d.data().filename);}else{alert("Sticker not found for this order.");}}).catch(function(){alert("Could not load sticker. Check internet.");});}
+  loadSticker(coKey(o.company)).then(function(sd){if(sd){shareStoredPdf(sd.pdf,sd.filename||(o.company+" sticker.pdf"),"Sticker for "+o.company);}else{alert("Sticker not available.");}}).catch(function(){alert("Could not load the sticker. Check internet.");});}
+function supSticker(id){var o=null;for(var i=0;i<sorders.length;i++){if(sorders[i].id===id){o=sorders[i];break;}}if(!o)return;loadSticker(coKey(o.company)).then(function(sd){if(sd){openStoredPdf(sd.pdf,sd.filename);}else{alert("Sticker not found for this order.");}}).catch(function(){alert("Could not load sticker. Check internet.");});}
 db.collection("supplierOrders").onSnapshot(function(snap){
   $("conn").style.display="none";
   if(!first){snap.docChanges().forEach(function(ch){if(ch.type==="added"&&!ch.doc.metadata.hasPendingWrites){showBanner("🔔 New order from ALKALIFE PRO!");}});}

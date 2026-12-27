@@ -446,8 +446,11 @@ function saveUpiQr(){var b64=UPI_QR.split(",")[1],name="Alkalife-Pro-UPI-QR.jpg"
     if(navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f],title:name}).catch(function(){});return;}
     var url=URL.createObjectURL(f),l=document.createElement("a");l.href=url;l.download=name;document.body.appendChild(l);l.click();setTimeout(function(){document.body.removeChild(l);URL.revokeObjectURL(url);},4000);}
   catch(e){window.open(UPI_QR,"_blank");}}
+function loadSticker(key){return db.collection("stickerDefaults").doc(key).get().then(function(d){if(!d.exists)return null;var s=d.data();if(s.pdf)return s;if(!(s.parts>0))return null;
+  var ps=[];for(var i=0;i<s.parts;i++)ps.push(db.collection("counters").doc("stk_"+key+"_p"+i).get());
+  return Promise.all(ps).then(function(a){var t="";for(var i=0;i<a.length;i++){var x=a[i].exists&&a[i].data();if(!x||x.v!==s.ver)throw new Error("part missing");t+=x.d;}var r={};for(var k in s)r[k]=s[k];r.pdf=t;return r;});});}
 function custSticker(id){var o=findMine(id);if(!o)return;
-  db.collection("stickerDefaults").doc(coKey(o.company)).get().then(function(d){if(d.exists&&d.data().pdf){openStoredPdf(d.data().pdf,d.data().filename||"sticker.pdf");}else{alert("Sticker not available.");}}).catch(function(){alert("Could not open the sticker. Check internet.");});}
+  loadSticker(coKey(o.company)).then(function(sd){if(sd){openStoredPdf(sd.pdf,sd.filename||"sticker.pdf");}else{alert("Sticker not available.");}}).catch(function(){alert("Could not open the sticker. Check internet.");});}
 function findMine(id){for(var i=0;i<mine.length;i++){if(mine[i].id===id)return mine[i];}return null;}
 function closeSheet(){$("scrim").classList.remove("open");}
 $("scrim").addEventListener("click",function(e){if(e.target===$("scrim"))closeSheet();});

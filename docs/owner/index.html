@@ -584,14 +584,17 @@ function stickerThumb(k){if(!hasSticker(k))return "";var sd=stickerDefaults[k];
     '<div data-sth="'+k+'" style="background:#F8FAFC;height:150px;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--mute);text-align:center">'+(sd.thumb?thumbImg(sd.thumb):'<span>Loading preview…</span>')+'</div>'+
     '<div style="font-size:11px;color:var(--mute);padding:6px 8px;border-top:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">📎 '+esc(sd.filename||"sticker.pdf")+' · tap to open</div></div>'+
     '<button class="sm" style="margin-top:6px;width:150px;background:#25D366;color:#fff" onclick="shareSticker(\''+k+'\')">💬 Forward on WhatsApp</button>';}
-function shareSticker(k){var sd=stickerDefaults[k];if(!sd||!sd.pdf){alert("No sticker saved.");return;}shareStoredPdf(sd.pdf,sd.filename||((sd.company||"sticker")+".pdf"),"Sticker for "+(sd.company||""));}
+function shareSticker(k){if(!hasSticker(k)){alert("No sticker saved.");return;}loadSticker(k).then(function(sd){if(!sd){alert("No sticker saved.");return;}shareStoredPdf(sd.pdf,sd.filename||((sd.company||"sticker")+".pdf"),"Sticker for "+(sd.company||""));}).catch(function(){alert("Could not load the sticker. Check internet.");});}
 function thumbImg(t){return '<img src="'+t+'" alt="Sticker preview" style="max-width:100%;max-height:150px;object-fit:contain;display:block;margin:auto">';}
-function ensureThumb(k){var sd=stickerDefaults[k];if(!sd||!sd.pdf||sd.thumb||thumbBusy[k])return;thumbBusy[k]=1;
-  pdfThumb(sd.pdf).then(function(t){sd.thumb=t;delete thumbBusy[k];
+function ensureThumb(k){var sd=stickerDefaults[k];if(!hasSticker(k)||sd.thumb||thumbBusy[k])return;thumbBusy[k]=1;
+  (sd.pdf?Promise.resolve(sd):loadSticker(k)).then(function(f){if(!f)throw new Error("none");return pdfThumb(f.pdf);}).then(function(t){sd.thumb=t;delete thumbBusy[k];
     document.querySelectorAll('[data-sth="'+k+'"]').forEach(function(el){el.innerHTML=thumbImg(t);});
     db.collection("stickerDefaults").doc(k).update({thumb:t}).catch(function(){});})
   .catch(function(){delete thumbBusy[k];document.querySelectorAll('[data-sth="'+k+'"]').forEach(function(el){el.innerHTML='<span>Preview not available — tap to open</span>';});});}
-function hasSticker(key){return !!(stickerDefaults[key]&&stickerDefaults[key].pdf);}
+function loadSticker(key){return db.collection("stickerDefaults").doc(key).get().then(function(d){if(!d.exists)return null;var s=d.data();if(s.pdf)return s;if(!(s.parts>0))return null;
+  var ps=[];for(var i=0;i<s.parts;i++)ps.push(db.collection("counters").doc("stk_"+key+"_p"+i).get());
+  return Promise.all(ps).then(function(a){var t="";for(var i=0;i<a.length;i++){var x=a[i].exists&&a[i].data();if(!x||x.v!==s.ver)throw new Error("part missing");t+=x.d;}var r={};for(var k in s)r[k]=s[k];r.pdf=t;return r;});});}
+function hasSticker(key){var s=stickerDefaults[key];return !!(s&&(s.pdf||s.parts>0));}
 function syncStickerFlag(key,on){var n=0,now=Date.now();Object.keys(supOrders).forEach(function(id){var so=supOrders[id];if(so&&coKey(so.company)===key){n++;db.collection("supplierOrders").doc(id).update(on?{sticker:true,stickerAt:now}:{sticker:false}).catch(function(){});}});return n;}
 // ----- FSSAI licence: upload once, tick the customers who can see and download it -----
 var fssaiMeta=null,fssaiSel=null;
@@ -638,14 +641,19 @@ function pickSticker(key,company,reopen){stickerTarget={key:key,company:company,
 function onStickerPicked(){var si=$("stickerInput");var f=si.files&&si.files[0];if(!f||!stickerTarget)return;var t=stickerTarget;
   if(f.type&&f.type.indexOf("pdf")<0&&!/\.pdf$/i.test(f.name||"")){alert("Please choose a PDF file.");return;}
   var fr=new FileReader();
-  fr.onload=function(){var d=fr.result;if(!d||d.length>1000000){alert("That PDF is too large. Please use a smaller PDF (under about 700 KB).");return;}
+  fr.onload=function(){var d=fr.result;if(!d){alert("Could not read the file.");return;}if(d.length>40000000){alert("That PDF is over 30 MB. Please use a smaller PDF.");return;}
+    var CH=900000,n=Math.ceil(d.length/CH),ver=Date.now();if(n>1)toastMsg("Uploading sticker in "+n+" parts…");
     pdfThumb(d).catch(function(){return "";}).then(function(th){
-    var rec={company:t.company,pdf:d,filename:f.name||"sticker.pdf",updatedAt:Date.now()};if(th)rec.thumb=th;stickerDefaults[t.key]=rec;
-    return db.collection("stickerDefaults").doc(t.key).set(rec);}).then(function(){var n=syncStickerFlag(t.key,true);alert("✓ Sticker saved for "+t.company+".\nIt will be sent to the supplier with every order."+(n?"\nAlso updated on "+n+" order(s) already sent to the supplier.":""));if(t.reopen)sendSupplier(t.reopen);else if(t.sendNew)sendSupplier(t.sendNew);else if(window._lastCust!=null&&$("scrim").classList.contains("open"))custDetail(window._lastCust);}).catch(function(){alert("Could not save. Try a smaller PDF or check your internet.");});};
+    var rec={company:t.company,filename:f.name||"sticker.pdf",updatedAt:Date.now()};if(th)rec.thumb=th;
+    if(n<=1){rec.pdf=d;stickerDefaults[t.key]=rec;return db.collection("stickerDefaults").doc(t.key).set(rec);}
+    rec.parts=n;rec.ver=ver;rec.size=f.size||0;
+    var p=Promise.resolve();for(var i=0;i<n;i++){(function(i){p=p.then(function(){if(n>2)toastMsg("Uploading sticker "+(i+1)+" of "+n+"…");return db.collection("counters").doc("stk_"+t.key+"_p"+i).set({d:d.slice(i*CH,(i+1)*CH),v:ver});});})(i);}
+    return p.then(function(){stickerDefaults[t.key]=rec;return db.collection("stickerDefaults").doc(t.key).set(rec);});}).then(function(){var n=syncStickerFlag(t.key,true);alert("✓ Sticker saved for "+t.company+".\nIt will be sent to the supplier with every order."+(n?"\nAlso updated on "+n+" order(s) already sent to the supplier.":""));if(t.reopen)sendSupplier(t.reopen);else if(t.sendNew)sendSupplier(t.sendNew);else if(window._lastCust!=null&&$("scrim").classList.contains("open"))custDetail(window._lastCust);}).catch(function(){alert("Could not save. Try a smaller PDF or check your internet.");});};
   fr.onerror=function(){alert("Could not read the file.");};
   fr.readAsDataURL(f);}
 function removeSticker(key){if(!confirm("Remove the saved sticker for this customer?"))return;db.collection("stickerDefaults").doc(key).delete().then(function(){syncStickerFlag(key,false);openCustomers();}).catch(function(){alert("Could not remove.");});}
-function viewSticker(key){var s=stickerDefaults[key];if(s&&s.pdf)openStoredPdf(s.pdf,s.filename);else alert("No sticker saved.");}
+function viewSticker(key){if(!hasSticker(key)){alert("No sticker saved.");return;}var s=stickerDefaults[key];if(s.pdf){openStoredPdf(s.pdf,s.filename);return;}
+  toastMsg("Opening sticker…");loadSticker(key).then(function(f){if(f)openStoredPdf(f.pdf,f.filename);else alert("No sticker saved.");}).catch(function(){alert("Could not load the sticker. Check internet.");});}
 db.collection("customers").onSnapshot(function(s){customers={};s.docs.forEach(function(d){customers[d.id]=d.data();});render();},function(){});
 var custManual={},leads=[];
 db.collection("customerList").onSnapshot(function(s){custManual={};s.docs.forEach(function(d){custManual[d.id]=d.data();});},function(){});
