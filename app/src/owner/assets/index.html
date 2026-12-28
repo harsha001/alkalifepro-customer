@@ -1440,16 +1440,18 @@ function openCustomers(){
 }
 function annToggleAll(){var cbs=document.querySelectorAll(".annChk");var on=$("annAll").checked;for(var i=0;i<cbs.length;i++)cbs[i].checked=on;}
 function openAnnounce(){
-  custList=buildCustomers();
+  // only customers with an order in the "To deliver" tab
+  var due={};orders.filter(function(o){var so=supOrders[o.id]||{};return !o.completed&&!(o.status==="Delivered"||o.supDelivered||so.supDelivered);}).forEach(function(o){var k=coKey(o.company);due[k]=(due[k]||0)+(+o.boxes||0);});
+  custList=buildCustomers().filter(function(c){return due.hasOwnProperty(c.key);});
   var rows=custList.map(function(c,i){
-    return '<label class="crow" style="align-items:center"><input type="checkbox" class="annChk" value="'+i+'" style="width:20px;height:20px;flex:0 0 auto;margin-right:10px"><span><span class="nm" style="font-size:15px">'+esc(c.company)+'</span><br><span style="font-size:12px;color:var(--mute)">'+c.phones.length+' number'+(c.phones.length!=1?'s':'')+'</span></span></label>';
+    return '<label class="crow" style="align-items:center"><input type="checkbox" class="annChk" value="'+i+'" style="width:20px;height:20px;flex:0 0 auto;margin-right:10px"><span><span class="nm" style="font-size:15px">'+esc(c.company)+'</span><br><span style="font-size:12px;color:var(--mute)">'+due[c.key]+' box'+(due[c.key]!=1?'es':'')+' to deliver · '+c.phones.length+' number'+(c.phones.length!=1?'s':'')+'</span></span></label>';
   }).join("");
   $("sheet").innerHTML='<h3>Announce a delivery</h3>'+
     '<label>Delivery date</label><input id="annDate" type="date">'+
     '<label>Time (optional)</label><input id="annTime" type="time">'+
     '<label>Note (optional)</label><textarea id="annNote" rows="2" placeholder="e.g. Delivery tomorrow morning, please be available"></textarea>'+
-    '<div class="h" style="margin-top:12px">Send to which customers?</div>'+
-    (custList.length?('<label class="crow" style="align-items:center;font-weight:700"><input type="checkbox" id="annAll" onchange="annToggleAll()" style="width:20px;height:20px;flex:0 0 auto;margin-right:10px">Select all</label>'+rows):'<div class="empty">No customers yet.</div>')+
+    '<div class="h" style="margin-top:12px">Send to which customers? (To deliver: '+custList.length+')</div>'+
+    (custList.length?('<label class="crow" style="align-items:center;font-weight:700"><input type="checkbox" id="annAll" onchange="annToggleAll()" style="width:20px;height:20px;flex:0 0 auto;margin-right:10px">Select all</label>'+rows):'<div class="empty">No orders to deliver right now.</div>')+
     '<div id="annMsg" style="display:none;margin-top:8px;font-size:13px"></div>'+
     '<button class="save" style="background:#0D9488" onclick="sendAnnounce()">📢 Send delivery notice</button>'+
     '<button class="cancel" onclick="closeSheet()">Cancel</button>';
