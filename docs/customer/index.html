@@ -413,7 +413,8 @@ function renderMine(){
     var b="";
     if(o.invoiceSent)b+='<button class="sm b-violet" onclick="viewInv(\''+o.id+'\')">View invoice</button>';
     if(o.invoiceSent&&!o.paid)b+='<button class="sm b-indigo" onclick="payInv(\''+o.id+'\')">Pay '+rupee(o.invTotal)+'</button>';
-    if(o.invoiceSent&&!o.paid&&!o.customerPaid){
+    if(o.payProof)b+='<button class="sm b-violet" onclick="viewMyProof(\''+o.id+'\')">📷 Payment screenshot</button>';
+    if(o.invoiceSent&&!o.paid&&!o.customerPaid&&!o.payProof){
       if(proofs[o.id]){
         b+='<button class="sm b-out" onclick="pickProof(\''+o.id+'\')">Screenshot ✓ — change</button>';
         b+='<button class="sm b-green" onclick="custPaid(\''+o.id+'\')">I&#39;ve paid</button>';
@@ -424,7 +425,7 @@ function renderMine(){
     }
     if(o.delivAddr)b+='<a class="sm b-teal" style="text-decoration:none" href="'+mapsLink(o.delivAddr)+'">📍 Delivery location</a>';
     if(o.invoiceSent&&!o.paid)b+='<button class="sm" style="background:#0EA5E9;color:#fff" onclick="showUpiQr('+(+o.invTotal||0)+')">📷 Payment from other phone? Scan this QR</button>';
-    var aw=(o.invoiceSent&&!o.paid&&o.customerPaid)?'<div class="await">✓ Payment reported — awaiting confirmation</div>':'';
+    var aw=(o.invoiceSent&&!o.paid&&(o.customerPaid||o.payProof))?'<div class="await">✓ Payment reported — awaiting confirmation</div>':'';
     var sch=(o.schedule&&o.deliverTs)?'<div style="font-size:12px;color:#0D9488;font-weight:700;margin-top:2px">📅 Scheduled for '+fmtD(o.deliverTs)+'</div>':((o.createdAt&&!o.completed&&o.status!=="Delivered")?'<div style="font-size:12px;color:#C2410C;font-weight:700;margin-top:2px">🚚 Expected by '+fmtD(o.createdAt+7*86400000)+'</div>':'');
     return '<div class="card"><div class="row"><div><div class="nm">'+esc(o.boxes)+' box'+(o.boxes>1?'es':'')+((o.product||o.item)?' · '+sizeName(o.product||o.item):'')+'</div><div style="font-size:12px;color:var(--mute)">'+fmt(o.createdAt)+'</div>'+sch+'</div>'+
       '<div style="text-align:right;display:flex;flex-direction:column;gap:4px;align-items:flex-end">'+st+' '+inv+' '+pd+'</div></div>'+(b?'<div class="acts">'+b+'</div>':'')+aw+'</div>';
@@ -454,6 +455,11 @@ function custSticker(id){var o=findMine(id);if(!o)return;
 function findMine(id){for(var i=0;i<mine.length;i++){if(mine[i].id===id)return mine[i];}return null;}
 function closeSheet(){$("scrim").classList.remove("open");}
 $("scrim").addEventListener("click",function(e){if(e.target===$("scrim"))closeSheet();});
+function viewMyProof(id){var o=findMine(id);if(!o||!o.payProof)return;
+  $("sheet").innerHTML='<h3>Payment screenshot</h3><div style="font-size:12px;color:var(--mute);margin-bottom:8px">'+esc(o.company||"")+(o.invoiceSent?' &#183; '+rupee(o.invTotal):'')+(o.proofBy==="owner"?' &#183; added by ALKALIFE PRO':'')+(o.paid?' &#183; <b style="color:#047857">PAID ✓</b>':'')+'</div>'+
+    '<img src="'+o.payProof+'" style="width:100%;border-radius:10px;border:1px solid var(--line)">'+
+    '<button class="cancel" onclick="closeSheet()">Close</button>';
+  $("scrim").classList.add("open");}
 function viewInv(id){var o=findMine(id);if(!o)return;
   var amt=o.invTotal||0;
   $("sheet").innerHTML='<h3>Invoice '+esc(o.invNo||"")+'</h3>'+
