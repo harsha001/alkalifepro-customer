@@ -81,7 +81,8 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--blue);border-col
 <div class="sec" id="home">
   <div class="h" style="margin-top:4px">Months</div>
   <div style="font-size:13px;color:var(--mute);margin:-4px 0 10px">Completed orders whose final payment is <b>To Alkalife a/c</b> appear here automatically. Tap a month to see its invoices and the Excel sheet.</div>
-  <button class="save" style="margin:0 0 12px;background:#047857" onclick="addInv()">➕ Add invoice (order outside the app)</button>
+  <button class="save" style="margin:0 0 10px;background:#047857" onclick="addInv()">➕ Add invoice (order outside the app)</button>
+  <button class="save" style="margin:0 0 12px;background:#B91C1C" onclick="editPurchase(null)">➖ Add purchase bill (debit from company a/c)</button>
   <div class="conn" id="conn">Connecting...</div>
   <div id="months"></div>
 </div>
@@ -398,7 +399,9 @@ function drawMonth(){var k=curMonth,rows=monthRows(k),s=sums(rows),pu=monthPurch
         '<button class="sm b-out" style="color:var(--red)" onclick="deletePurchase(\''+p.id+'\')">🗑️ Delete</button></div></div>';}).join("");
   var purSection='<div class="h" style="margin-top:22px">Purchases — input GST (debit)</div>'+
     '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">'+stat("Bills",pu.length)+stat("Paid",money(ps.value),"#B91C1C")+stat("Input GST",money(taxOf(ps)),"#15803D")+'</div>'+
-    '<button class="save" style="margin:0 0 4px;background:#B91C1C" onclick="editPurchase(null,\''+k+'\')">➖ Add purchase bill (debit)</button>'+
+    '<button class="save" style="margin:0 0 8px;background:#B91C1C" onclick="editPurchase(null,\''+k+'\')">➖ Add purchase bill (debit)</button>'+
+    (pu.length?'<div style="display:flex;gap:8px;margin-bottom:8px"><button class="save" style="margin:0;background:#047857;flex:1" onclick="excelMonth(\'open\',\'pur\')">📊 Open debit Excel</button>'+
+      '<button class="save" style="margin:0;background:#1D4ED8;flex:1" onclick="excelMonth(\'share\',\'pur\')">📤 Share debit Excel</button></div>':'')+
     (plist||'<div class="empty">No purchase bills in '+monthName(k)+'.<br>Add bills you paid from the company account that include GST — their GST is your input credit.</div>');
   $("monthView").innerHTML='<button class="sm b-out" style="flex:none;min-width:0;padding:8px 14px;margin-bottom:10px" onclick="backHome()">‹ Months</button>'+
     '<div class="h" style="margin-top:0">'+monthName(k)+'</div>'+netBox(s,ps)+
@@ -615,8 +618,10 @@ function gstSheet(X,title,rows,isPur){var ws={},M='#,##0.00';function put(r,c,ce
   ws["!ref"]=X.utils.encode_range({s:{r:0,c:0},e:{r:tr+2,c:9}});
   ws["!cols"]=[14,15,28,18,17,12,18,14,19,18].map(function(w){return {wch:w};});ws["!merges"]=[{s:{r:0,c:0},e:{r:0,c:9}}];
   return {ws:ws,totalRow:tr+1};}
-function buildMonthXlsx(k){var X=window.XLSX,rows=monthRows(k),pu=monthPurch(k),sa=sums(rows),ps=sums(pu),M='#,##0.00';
-  var A=gstSheet(X,"ALKALIFE PRO — Sales (output GST) — "+monthName(k),rows,false),B=gstSheet(X,"ALKALIFE PRO — Purchases (input GST) — "+monthName(k),pu,true);
+function buildMonthXlsx(k,only){var X=window.XLSX,rows=monthRows(k),pu=monthPurch(k),sa=sums(rows),ps=sums(pu),M='#,##0.00';
+  var B=gstSheet(X,"ALKALIFE PRO — Purchases / debit from company a/c (input GST) — "+monthName(k),pu,true);
+  if(only==="pur"){var wp=X.utils.book_new();X.utils.book_append_sheet(wp,B.ws,"Purchases");return X.write(wp,{bookType:"xlsx",type:"base64"});}
+  var A=gstSheet(X,"ALKALIFE PRO — Sales (output GST) — "+monthName(k),rows,false);
   var ws={};function put(r,c,cell){ws[X.utils.encode_cell({r:r,c:c})]=cell;}
   put(0,0,{t:"s",v:"ALKALIFE PRO — GST summary — "+monthName(k)});
   ["","CGST (₹)","SGST (₹)","IGST (₹)","Total GST (₹)"].forEach(function(h,c){put(2,c,{t:"s",v:h});});
@@ -629,10 +634,10 @@ function buildMonthXlsx(k){var X=window.XLSX,rows=monthRows(k),pu=monthPurch(k),
   var wb=X.utils.book_new();X.utils.book_append_sheet(wb,ws,"Summary");X.utils.book_append_sheet(wb,A.ws,"Sales");X.utils.book_append_sheet(wb,B.ws,"Purchases");
   return X.write(wb,{bookType:"xlsx",type:"base64"});}
 var XMIME="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-function excelMonth(how){var k=curMonth;if(!k)return;var name="ALKALIFE_GST_"+monthName(k).replace(" ","_")+".xlsx";
+function excelMonth(how,only){var k=curMonth;if(!k)return;var name=(only==="pur"?"ALKALIFE_Purchases_Debit_":"ALKALIFE_GST_")+monthName(k).replace(" ","_")+".xlsx";
   pdfBusy(true,"Preparing Excel sheet…");
-  loadScript(XLSXLIB).then(function(){var b64=buildMonthXlsx(k);pdfBusy(false);
-    if(window.AndroidApp&&AndroidApp.shareFile){if(how==="open"&&AndroidApp.openFile)AndroidApp.openFile(b64,name,XMIME);else AndroidApp.shareFile(b64,name,XMIME,"ALKALIFE PRO GST invoices — "+monthName(k));return;}
+  loadScript(XLSXLIB).then(function(){var b64=buildMonthXlsx(k,only);pdfBusy(false);
+    if(window.AndroidApp&&AndroidApp.shareFile){if(how==="open"&&AndroidApp.openFile)AndroidApp.openFile(b64,name,XMIME);else AndroidApp.shareFile(b64,name,XMIME,(only==="pur"?"ALKALIFE PRO purchases (debit) — ":"ALKALIFE PRO GST invoices — ")+monthName(k));return;}
     var bin=atob(b64),a=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);
     var f;try{f=new File([a],name,{type:XMIME});}catch(e){}
     if(how==="share"&&f&&navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f],title:name}).catch(function(){});return;}
