@@ -443,16 +443,28 @@ function roadOrder(pins,m){var n=pins.length,BIG=1e9;
 // ---- Move stops yourself / add any extra location (this trip only) ----
 function routeMove(i,d){var t=window._lastTrip;if(!t)return;var keys=t.seq.map(function(x){return x.s.key;}),j=i+d;if(j<0||j>=keys.length)return;
   var k=keys[i];keys[i]=keys[j];keys[j]=k;window._routeMine=keys;window._routeMode="mine";var sc=$("sheet").scrollTop;showRoute();$("sheet").scrollTop=sc;}
-function routeLocForm(){window._routeResult=false;
-  $("sheet").innerHTML='<h3>➕ Add a new location</h3><div style="font-size:13px;color:var(--mute)">An extra stop for this trip only (it is not saved as a customer).</div>'+
+function routeLocForm(from){window._routeResult=false;window._locFrom=from||"";
+  var back=from==="pick"?"window._routeResult=false;drawRoutePick()":"window._routeResult=true;showRoute()";
+  var inp='style="width:100%"';
+  $("sheet").innerHTML='<h3>📍 Add a new location</h3><div style="font-size:13px;color:var(--mute)">An extra stop for this trip only (it is not saved as a customer). It is routed with the other stops.</div>'+
     '<label>Name</label><input id="rlName" placeholder="e.g. Bottle pickup, Office, Petrol bunk">'+
-    '<label>Location</label><textarea id="rlAddr" rows="3" placeholder="Paste a Google Maps link, or coordinates like 17.3418, 78.5332, or type an address"></textarea>'+
+    '<div style="display:flex;gap:8px"><div style="flex:1"><label>Latitude</label><input id="rlLat" type="text" inputmode="decimal" placeholder="17.341800"></div>'+
+    '<div style="flex:1"><label>Longitude</label><input id="rlLng" type="text" inputmode="decimal" placeholder="78.533200"></div></div>'+
+    '<div style="font-size:12px;color:var(--mute);margin-top:4px">Tip: you can paste both together in Latitude, like <b>17.3418, 78.5332</b>.</div>'+
+    '<div style="text-align:center;font-weight:700;color:var(--mute);margin:10px 0 0">— or —</div>'+
+    '<label style="margin-top:4px">Google Maps link or address</label><textarea id="rlAddr" rows="2" placeholder="Paste a Google Maps link, or type an address"></textarea>'+
     '<button class="save" style="background:#047857" onclick="routeLocSave()">✓ Add to the route</button>'+
-    '<button class="cancel" onclick="window._routeResult=true;showRoute()">← Back</button>';$("sheet").scrollTop=0;}
-function routeLocSave(){var n=$("rlName").value.trim()||"Extra stop",a=$("rlAddr").value.trim();
-  if(!a){alert("Please paste a Google Maps link, coordinates or an address.");return;}
+    '<button class="cancel" onclick="'+back+'">← Back</button>';$("sheet").scrollTop=0;}
+function routeLocSave(){var n=$("rlName").value.trim()||"Extra stop",la=$("rlLat").value.trim(),lo=$("rlLng").value.trim(),a=$("rlAddr").value.trim();
+  if(la&&!lo&&/[,\s]/.test(la)){var bits=la.split(/[\s,]+/).filter(Boolean);if(bits.length===2){la=bits[0];lo=bits[1];}}
+  if(la||lo){var x=parseFloat(la),y=parseFloat(lo);
+    if(!isFinite(x)||!isFinite(y)||Math.abs(x)>90||Math.abs(y)>180){alert("Please enter a valid latitude and longitude, e.g. 17.3418 and 78.5332.");return;}
+    if(x<6||x>37||y<68||y>98){if(!confirm("These coordinates are outside India ("+x+", "+y+"). Check that latitude and longitude are not swapped.\n\nAdd anyway?"))return;}
+    a=x.toFixed(6)+","+y.toFixed(6);}
+  if(!a){alert("Please enter the latitude and longitude, or paste a Google Maps link or an address.");return;}
   var k="loc"+Date.now();routeExtra[k]={key:k,name:n,addr:a,loc:true};routeSel[k]=true;try{resolveStop(a);}catch(e){}
-  if(window._routeMine)window._routeMine.push(k);window._routeResult=true;showRoute();}
+  if(window._routeMine)window._routeMine.push(k);
+  if(window._locFrom==="pick"){window._routeResult=false;drawRoutePick();}else{window._routeResult=true;showRoute();}}
 function routeDelLoc(k){if(!confirm("Remove this location from the route?"))return;delete routeExtra[k];delete routeSel[k];
   if(window._routeMine)window._routeMine=window._routeMine.filter(function(x){return x!==k;});showRoute();}
 function bestOrder(pts){var O=routeOrigin(),left=pts.slice(),path=[],cur=O;
@@ -513,6 +525,7 @@ function drawRoutePick(){if(!$("sheet"))return;var stops=routeAll(),t=todayYmd()
         '<button class="sm b-blue" onclick="routeTickWhere(\'all\')">Tick all</button>'+
         '<button class="sm b-out" onclick="routeTickWhere(\'none\')">Clear</button></div>'+rows+
       '<button class="sm b-out" style="width:100%;margin-top:10px;padding:12px;border:2px dashed #047857;color:#047857" onclick="routeAddPick()">➕ Add another customer to this trip</button>'+
+      '<button class="sm b-out" style="width:100%;margin-top:8px;padding:12px;border:2px dashed #1D4ED8;color:#1D4ED8" onclick="routeLocForm(\'pick\')">📍 Add a new location (coordinates or Maps link)</button>'+
       '<button class="save" id="rtBtn" style="background:#1D4ED8" onclick="showRoute()">📋 Show list</button>'
       :'<div class="empty">No current orders with a delivery location.</div><button class="sm b-out" style="width:100%;margin-top:6px;padding:12px;border:2px dashed #047857;color:#047857" onclick="routeAddPick()">➕ Add a customer to this trip</button>')+
     '<button class="cancel" onclick="closeRoute()">Close</button>';
