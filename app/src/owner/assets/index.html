@@ -1121,6 +1121,7 @@ function render(){
     else if(o.status==="Accepted")b+='<button class="sm b-blue" onclick="setStatusWa(\''+o.id+'\',\'Sent\')">Out for delivery</button>';
     else if(o.status==="Sent")b+='<button class="sm b-green" onclick="setStatusWa(\''+o.id+'\',\'Delivered\')">Delivered</button>';
     if(o.payProof)b+='<button class="sm b-violet" onclick="viewProof(\''+o.id+'\')">📷 Screenshot</button>';
+    else b+='<button class="sm b-out" onclick="ownerProof(\''+o.id+'\')">📷 Add screenshot</button>';
     if(o.paid)b+='<button class="sm b-green" onclick="unmarkPaid(\''+o.id+'\')">Paid ✓</button>';
     else if(o.customerPaid)b+='<button class="sm b-blue" onclick="setPaid(\''+o.id+'\',true)">Customer paid – confirm</button>';
     else b+='<button class="sm b-out" onclick="setPaid(\''+o.id+'\',true)">Mark paid</button>';
@@ -1453,10 +1454,35 @@ function cleanupProofs(){
     }
   });
 }
+// ---- owner adds the payment screenshot himself ----
+var ownProofId="";
+function ownerProof(id){ownProofId=id;var pi=document.getElementById("ownProofInput");
+  if(!pi){pi=document.createElement("input");pi.type="file";pi.accept="image/*";pi.id="ownProofInput";pi.style.display="none";pi.onchange=ownerProofPicked;document.body.appendChild(pi);}
+  pi.value="";pi.click();}
+function ownerProofPicked(){var pi=document.getElementById("ownProofInput"),f=pi.files&&pi.files[0],id=ownProofId;if(!f||!id)return;
+  var fr=new FileReader();fr.onerror=function(){alert("Couldn't read that image.");};
+  fr.onload=function(){var img=new Image();img.onerror=function(){alert("Couldn't use that image. Please pick a photo or screenshot.");};
+    img.onload=function(){
+      function render(mx,q){var w=img.width,h=img.height;if(w>mx||h>mx){if(w>=h){h=Math.round(h*mx/w);w=mx;}else{w=Math.round(w*mx/h);h=mx;}}var c=document.createElement("canvas");c.width=w;c.height=h;var g=c.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,w,h);g.drawImage(img,0,0,w,h);return c.toDataURL("image/jpeg",q);}
+      var st=[[1400,0.7],[1200,0.62],[1000,0.55],[900,0.5],[760,0.45],[640,0.42]],out="";
+      for(var i=0;i<st.length;i++){out=render(st[i][0],st[i][1]);if(out.length<=600000)break;}
+      if(out.length>700000){alert("That image is too big. Please crop it and try again.");return;}
+      var o=null;for(var j=0;j<orders.length;j++)if(orders[j].id===id){o=orders[j];break;}
+      toastMsg("Saving screenshot…");
+      db.collection("orders").doc(id).update({payProof:out,proofBy:"owner",proofAt:Date.now()}).then(function(){
+        toastMsg("✓ Payment screenshot saved");
+        if(o&&!o.paid&&confirm("Screenshot saved for "+(o.company||"this order")+".\n\nMark this order as PAID now?"))setPaid(id,true);
+      }).catch(function(){alert("Could not save the screenshot. Check internet.");});};
+    img.src=fr.result;};
+  fr.readAsDataURL(f);}
+function removeProof(id){if(!confirm("Remove this payment screenshot?"))return;
+  db.collection("orders").doc(id).update({payProof:firebase.firestore.FieldValue.delete()}).then(function(){closeSheet();}).catch(function(){alert("Could not remove. Check internet.");});}
 function viewProof(id){var o=null;for(var i=0;i<orders.length;i++){if(orders[i].id===id){o=orders[i];break;}}if(!o||!o.payProof){alert("No screenshot uploaded.");return;}
-  $("sheet").innerHTML='<h3>Payment screenshot</h3><div style="font-size:12px;color:var(--mute);margin-bottom:8px">'+esc(o.company)+' &#183; '+(o.invoiceSent?rupee(o.invTotal):"")+'</div>'+
+  $("sheet").innerHTML='<h3>Payment screenshot</h3><div style="font-size:12px;color:var(--mute);margin-bottom:8px">'+esc(o.company)+' &#183; '+(o.invoiceSent?rupee(o.invTotal):"")+(o.proofBy==="owner"?' &#183; added by you':' &#183; sent by customer')+'</div>'+
     '<img src="'+o.payProof+'" style="width:100%;border-radius:10px;border:1px solid var(--line)">'+
     (o.paid?'':'<button class="save" style="background:var(--green)" onclick="setPaid(\''+id+'\',true);closeSheet();">Confirm payment</button>')+
+    '<div style="display:flex;gap:8px;margin-top:8px"><button class="sm b-out" style="flex:1;padding:12px" onclick="closeSheet();ownerProof(\''+id+'\')">🔄 Replace screenshot</button>'+
+    '<button class="sm b-out" style="flex:1;padding:12px;color:var(--red)" onclick="removeProof(\''+id+'\')">🗑 Remove</button></div>'+
     '<button class="cancel" onclick="closeSheet()">Close</button>';
   $("scrim").classList.add("open");
 }
