@@ -353,7 +353,7 @@ var ROUTE_PER_PART=10; // Google Maps takes the start + up to 10 stops in one li
 var geoCache={},geoOn=false,geoPend={},routeSel={},routeTried={},routeExtra={};
 // current orders plus any customer added by hand for this trip
 function routeAll(){var cur=routeSource(),have={};cur.forEach(function(s){have[s.key]=1;});
-  Object.keys(routeExtra).forEach(function(k){if(!have[k]){var x=routeExtra[k];cur.push({key:k,name:x.name,addr:x.addr,sub:x.loc?"📌 Extra location (this trip only)":"Added for this trip",date:"",extra:true,loc:!!x.loc});}});return cur;}
+  Object.keys(routeExtra).forEach(function(k){if(!have[k]){var x=routeExtra[k];cur.push({key:k,name:x.name,addr:x.addr,sub:x.saved?"⭐ Saved location":x.loc?"📌 Extra location (this trip only)":"Added for this trip",date:"",extra:true,loc:!!x.loc,saved:!!x.saved});}});return cur;}
 function routeAddPick(){var have={};routeSource().forEach(function(s){have[s.key]=1;});
   var pool=routeExtraPool().filter(function(x){return !have[x.key]&&!routeExtra[x.key];}).sort(function(a,b){return String(a.name).localeCompare(String(b.name));});
   window._routeResult=true;
@@ -366,6 +366,30 @@ function routeAddPick(){var have={};routeSource().forEach(function(s){have[s.key
   $("sheet").scrollTop=0;window._routePool=pool;}
 function routeAddFilter(){var q=$("raQ").value.trim().toLowerCase();Array.prototype.forEach.call(document.querySelectorAll("#raList .ra"),function(e){e.style.display=(!q||e.getAttribute("data-n").indexOf(q)>=0)?"flex":"none";});}
 function routeAddOne(k){var x=(window._routePool||[]).filter(function(p){return p.key===k;})[0];if(!x)return;routeExtra[k]=x;routeSel[k]=true;resolveStop(x.addr);window._routeResult=false;drawRoutePick();}
+// ---- saved locations (shared by owner and supplier apps, all phones) ----
+var SAVED=[];
+function alkToast(t){try{if(typeof toastMsg==="function")toastMsg(t);}catch(e){}}
+try{db.collection("counters").doc("savedPlaces").onSnapshot(function(d){SAVED=((d.exists&&d.data().items)||[]).filter(function(x){return x&&x.id&&x.addr;});
+  if($("sheet")&&document.getElementById("rtBtn")&&!window._routeResult)drawRoutePick();},function(){});}catch(e){}
+function savePlaces(items){return db.collection("counters").doc("savedPlaces").set({items:items,updatedAt:Date.now()});}
+function savedUse(id){var p=null;SAVED.forEach(function(x){if(x.id===id)p=x;});if(!p)return;var k="sv_"+id;
+  routeExtra[k]={key:k,name:p.name,addr:p.addr,loc:true,saved:true};routeSel[k]=true;try{resolveStop(p.addr);}catch(e){}
+  if(window._routeMine&&window._routeMine.indexOf(k)<0)window._routeMine.push(k);drawRoutePick();}
+function savedDelete(id){var p=null;SAVED.forEach(function(x){if(x.id===id)p=x;});if(!p)return;
+  if(!confirm("Delete the saved location \""+p.name+"\"?\n\nIt will be removed for future trips too."))return;
+  var k="sv_"+id;delete routeExtra[k];delete routeSel[k];
+  savePlaces(SAVED.filter(function(x){return x.id!==id;})).then(function(){alkToast("Saved location deleted");}).catch(function(){alert("Could not delete. Check internet.");});
+  SAVED=SAVED.filter(function(x){return x.id!==id;});drawRoutePick();}
+function savedFromTrip(k){var x=routeExtra[k];if(!x)return;var id="p"+Date.now();
+  savePlaces(SAVED.concat([{id:id,name:x.name,addr:x.addr,addedAt:Date.now()}])).then(function(){alkToast("⭐ Location saved");}).catch(function(){alert("Could not save. Check internet.");});
+  delete routeExtra[k];delete routeSel[k];var nk="sv_"+id;routeExtra[nk]={key:nk,name:x.name,addr:x.addr,loc:true,saved:true};routeSel[nk]=true;
+  SAVED=SAVED.concat([{id:id,name:x.name,addr:x.addr}]);drawRoutePick();}
+function savedSection(){var free=SAVED.filter(function(p){return !routeExtra["sv_"+p.id];});if(!SAVED.length)return "";
+  return '<div class="h" style="margin-top:14px">⭐ Saved locations</div>'+(free.length?free.map(function(p){
+    return '<div style="display:flex;align-items:center;gap:8px;padding:9px 4px;border-bottom:1px solid var(--line)"><span style="flex:1"><b style="font-size:14px">'+esc(p.name)+'</b><br><span style="font-size:12px;color:var(--mute)">'+esc(String(p.addr).slice(0,60))+'</span></span>'+
+      '<button class="sm b-green" style="padding:8px 10px" onclick="savedUse(\''+p.id+'\')">＋ Add to trip</button>'+
+      '<button class="sm b-out" style="padding:8px 10px;color:var(--red)" onclick="savedDelete(\''+p.id+'\')">🗑</button></div>';}).join(""):
+    '<div style="font-size:12px;color:var(--mute);padding:6px 4px">All saved locations are in this trip (ticked above).</div>');}
 function routeRemoveExtra(k){delete routeExtra[k];delete routeSel[k];drawRoutePick();}
 function parseLL(s){s=String(s||"");try{s=decodeURIComponent(s);}catch(e){}
   var pats=[/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/,/[?&](?:q|query|ll|destination|daddr|center|sll)=(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/i,/@(-?\d+\.\d+),(-?\d+\.\d+)/,/^\s*(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)\s*$/];
@@ -453,6 +477,7 @@ function routeLocForm(from){window._routeResult=false;window._locFrom=from||"";
     '<div style="font-size:12px;color:var(--mute);margin-top:4px">Tip: you can paste both together in Latitude, like <b>17.3418, 78.5332</b>.</div>'+
     '<div style="text-align:center;font-weight:700;color:var(--mute);margin:10px 0 0">— or —</div>'+
     '<label style="margin-top:4px">Google Maps link or address</label><textarea id="rlAddr" rows="2" placeholder="Paste a Google Maps link, or type an address"></textarea>'+
+    '<label style="display:flex;align-items:center;gap:10px;margin-top:12px;font-weight:700;color:#92400E"><input id="rlSave" type="checkbox" checked style="width:22px;height:22px;flex:0 0 auto"> ⭐ Save this location for next time</label>'+
     '<button class="save" style="background:#047857" onclick="routeLocSave()">✓ Add to the route</button>'+
     '<button class="cancel" onclick="'+back+'">← Back</button>';$("sheet").scrollTop=0;}
 function routeLocSave(){var n=$("rlName").value.trim()||"Extra stop",la=$("rlLat").value.trim(),lo=$("rlLng").value.trim(),a=$("rlAddr").value.trim();
@@ -462,7 +487,10 @@ function routeLocSave(){var n=$("rlName").value.trim()||"Extra stop",la=$("rlLat
     if(x<6||x>37||y<68||y>98){if(!confirm("These coordinates are outside India ("+x+", "+y+"). Check that latitude and longitude are not swapped.\n\nAdd anyway?"))return;}
     a=x.toFixed(6)+","+y.toFixed(6);}
   if(!a){alert("Please enter the latitude and longitude, or paste a Google Maps link or an address.");return;}
-  var k="loc"+Date.now();routeExtra[k]={key:k,name:n,addr:a,loc:true};routeSel[k]=true;try{resolveStop(a);}catch(e){}
+  var k="loc"+Date.now();
+  if($("rlSave")&&$("rlSave").checked){var id="p"+Date.now();k="sv_"+id;SAVED=SAVED.concat([{id:id,name:n,addr:a,addedAt:Date.now()}]);
+    savePlaces(SAVED).then(function(){alkToast("⭐ Location saved for next time");}).catch(function(){alert("Added to this trip, but could not save it for next time. Check internet.");});}
+  routeExtra[k]={key:k,name:n,addr:a,loc:true,saved:k.indexOf("sv_")===0};routeSel[k]=true;try{resolveStop(a);}catch(e){}
   if(window._routeMine)window._routeMine.push(k);
   if(window._locFrom==="pick"){window._routeResult=false;drawRoutePick();}else{window._routeResult=true;showRoute();}}
 function routeDelLoc(k){if(!confirm("Remove this location from the route?"))return;delete routeExtra[k];delete routeSel[k];
@@ -514,7 +542,8 @@ function drawRoutePick(){if(!$("sheet"))return;var stops=routeAll(),t=todayYmd()
     return '<label style="display:flex;align-items:center;gap:12px;padding:11px 4px;border-bottom:1px solid var(--line);margin:0'+(dis?';opacity:.55':'')+'">'+
       '<input type="checkbox" '+(dis?'disabled ':'')+(routeSel[s.key]&&!dis?'checked ':'')+'onchange="routeTick(\''+s.key+'\',this.checked)" style="width:22px;height:22px;flex:0 0 auto">'+
       '<span style="flex:1"><b style="font-size:15px">'+esc(s.name)+'</b>'+sizePill(s.tag||(s.big?'250 ML':''))+
-      (s.extra?' <span class="pill" style="background:#DCFCE7;color:#047857">➕ Added</span> <a href="javascript:void 0" onclick="event.preventDefault();routeRemoveExtra(\''+s.key+'\')" style="font-size:12px;color:var(--red);font-weight:800">✕ Remove</a>':'')+
+      (s.extra?' <span class="pill" style="background:'+(s.saved?'#FEF3C7;color:#92400E':'#DCFCE7;color:#047857')+'">'+(s.saved?'⭐ Saved':'➕ Added')+'</span> <a href="javascript:void 0" onclick="event.preventDefault();routeRemoveExtra(\''+s.key+'\')" style="font-size:12px;color:var(--red);font-weight:800">✕ '+(s.saved?'Not this trip':'Remove')+'</a>'+
+        ((s.loc&&!s.saved)?' <a href="javascript:void 0" onclick="event.preventDefault();savedFromTrip(\''+s.key+'\')" style="font-size:12px;color:#92400E;font-weight:800">⭐ Save</a>':''):'')+
       (s.sub?'<br><span style="font-size:12px;color:var(--mute)">'+esc(s.sub)+'</span>':'')+
       (s.date?'<br><span style="font-size:12px;font-weight:700;color:'+(s.date===t?'#047857':'#1D4ED8')+'">📅 '+routeDayLbl(s.date)+'</span>':'')+
       '<br><span style="font-size:12px">'+stTxt[st]+'</span>'+((st==="failed"||st==="linktext")?' <a href="javascript:void 0" onclick="event.preventDefault();geoRetry(\''+esc(s.addr).replace(/\'/g,"\\'")+'\')" style="font-size:12px;font-weight:800;color:#1D4ED8">🔄 Try again</a>':'')+'</span></label>';}).join("");
@@ -526,8 +555,10 @@ function drawRoutePick(){if(!$("sheet"))return;var stops=routeAll(),t=todayYmd()
         '<button class="sm b-out" onclick="routeTickWhere(\'none\')">Clear</button></div>'+rows+
       '<button class="sm b-out" style="width:100%;margin-top:10px;padding:12px;border:2px dashed #047857;color:#047857" onclick="routeAddPick()">➕ Add another customer to this trip</button>'+
       '<button class="sm b-out" style="width:100%;margin-top:8px;padding:12px;border:2px dashed #1D4ED8;color:#1D4ED8" onclick="routeLocForm(\'pick\')">📍 Add a new location (coordinates or Maps link)</button>'+
-      '<button class="save" id="rtBtn" style="background:#1D4ED8" onclick="showRoute()">📋 Show list</button>'
-      :'<div class="empty">No current orders with a delivery location.</div><button class="sm b-out" style="width:100%;margin-top:6px;padding:12px;border:2px dashed #047857;color:#047857" onclick="routeAddPick()">➕ Add a customer to this trip</button>')+
+      savedSection()+'<button class="save" id="rtBtn" style="background:#1D4ED8" onclick="showRoute()">📋 Show list</button>'
+      :'<div class="empty">No current orders with a delivery location.</div><button class="sm b-out" style="width:100%;margin-top:6px;padding:12px;border:2px dashed #047857;color:#047857" onclick="routeAddPick()">➕ Add a customer to this trip</button>'+
+       '<button class="sm b-out" style="width:100%;margin-top:8px;padding:12px;border:2px dashed #1D4ED8;color:#1D4ED8" onclick="routeLocForm(\'pick\')">📍 Add a new location (coordinates or Maps link)</button>'+savedSection()+
+       (SAVED.length?'<button class="save" id="rtBtn" style="background:#1D4ED8" onclick="showRoute()">📋 Show list</button>':''))+
     '<button class="cancel" onclick="closeRoute()">Close</button>';
   routeCount();}
 function showRoute(){var stops=routeAll().filter(function(s){return routeSel[s.key]&&s.addr;});if(!stops.length)return;
