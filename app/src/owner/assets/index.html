@@ -918,11 +918,13 @@ function custExcel(how){pdfBusy(true,"Preparing Excel…");
     var tr=ordersTable(ws,2,recs);ws["!ref"]=X.utils.encode_range({s:{r:0,c:0},e:{r:tr,c:H.length-1}});ws["!cols"]=W.map(function(w){return {wch:w};});
     // per-customer groups
     var cs={},order=[];recs.forEach(function(x){if(!cs[x.key]){cs[x.key]={name:x.o.company,key:x.key,rows:[],phone:""};order.push(x.key);}var c=cs[x.key];c.rows.push(x);if(x.o.phone)c.phone=x.o.phone;});
-    order.sort(function(a,b){return String(cs[a].name).localeCompare(String(cs[b].name));});
+    order.forEach(function(k){cs[k].last=cs[k].rows.reduce(function(m,x){return Math.max(m,x.o.createdAt||0);},0);});
+    // newest last order first (same as the Google Sheet)
+    order.sort(function(a,b){return (cs[b].last-cs[a].last)||String(cs[a].name).localeCompare(String(cs[b].name));});
     order.forEach(function(k){cs[k].sheet=sheetName(cs[k].name,used);});
     // Customers sheet (names link to each customer's sheet)
     var cws={},cput=function(r,c,cell){cws[X.utils.encode_cell({r:r,c:c})]=cell;};
-    var CH=["Company Name (tap for details)","Phone","Bottle Size","Bottle Price (₹)","Box Price (₹)","Orders","Total Boxes","Total Order Value (₹)","Total Paid (₹)","Amount Due (₹)","Profit (₹)","Paid To (Accounts)","Current Orders","Last Order Date"];
+    var CH=["Company Name (tap for details)","Phone","Bottle Size","Bottle Price (₹)","Box Price (₹)","Orders","Total Boxes","Total Order Value (₹)","Total Paid (₹)","Amount Due (₹)","Profit (₹)","Paid To (Accounts)","Current Orders","Last Order Date (newest first)","Sticker","Delivery Location"];
     cput(0,0,{t:"s",v:"ALKALIFE PRO — Customers (tap a name to see all their orders)"});CH.forEach(function(h,c){cput(2,c,{t:"s",v:h});});
     var G={val:0,paid:0,due:0,profit:0,boxes:0};
     order.forEach(function(k,i){var c=cs[k],r=3+i,prod=custProduct(k),p=priceOf(k),sum=function(f){return rnd(c.rows.reduce(function(s,x){return s+(+x[f]||0);},0));};
@@ -933,6 +935,9 @@ function custExcel(how){pdfBusy(true,"Preparing Excel…");
       cput(r,5,{t:"n",v:c.rows.length});cput(r,6,{t:"n",v:boxes});cput(r,7,{t:"n",v:sum("total"),z:M});cput(r,8,{t:"n",v:sum("paidAmt"),z:M});cput(r,9,{t:"n",v:sum("due"),z:M});
       cput(r,10,{t:"n",v:sum("profit"),z:M});cput(r,11,{t:"s",v:accts.join(", ")});cput(r,12,{t:"n",v:c.rows.filter(function(x){return !x.o.completed;}).length});
       if(last)cput(r,13,{t:"n",v:ser(last),z:"dd-mmm-yyyy"});
+      cput(r,14,{t:"s",v:hasSticker(k)?"✓ Saved in the app":"No sticker"});
+      var loc=defAddr(k);if(!loc)c.rows.slice().sort(function(p2,q2){return (q2.o.createdAt||0)-(p2.o.createdAt||0);}).some(function(x){var so=supOrders[x.o.id]||{};loc=String(so.address||x.o.delivAddr||"").trim();return !!loc;});
+      if(loc)cput(r,15,{t:"s",v:"📍 Open in Maps",l:{Target:mapsLink(loc),Tooltip:loc}});
       G.val+=sum("total");G.paid+=sum("paidAmt");G.due+=sum("due");G.profit+=sum("profit");G.boxes+=boxes;
       // this customer's own sheet
       var w={},wp=function(rr,cc,cell){w[X.utils.encode_cell({r:rr,c:cc})]=cell;};
@@ -944,7 +949,7 @@ function custExcel(how){pdfBusy(true,"Preparing Excel…");
       var t2=ordersTable(w,4+info.length,c.rows);w["!ref"]=X.utils.encode_range({s:{r:0,c:0},e:{r:t2,c:H.length-1}});w["!cols"]=W.map(function(x){return {wch:x};});
       c.ws=w;});
     var gr=3+order.length;cput(gr,0,{t:"s",v:"Total"});cput(gr,6,{t:"n",v:G.boxes});[[7,G.val],[8,G.paid],[9,G.due],[10,G.profit]].forEach(function(a){cput(gr,a[0],{t:"n",v:rnd(a[1]),z:M});});
-    cws["!ref"]=X.utils.encode_range({s:{r:0,c:0},e:{r:gr,c:CH.length-1}});cws["!cols"]=[30,13,16,13,12,8,11,16,13,13,12,22,13,14].map(function(w){return {wch:w};});
+    cws["!ref"]=X.utils.encode_range({s:{r:0,c:0},e:{r:gr,c:CH.length-1}});cws["!cols"]=[30,13,16,13,12,8,11,16,13,13,12,22,13,16,18,18].map(function(w){return {wch:w};});
     // Monthly sheet: one row per month (by order date)
     var mws={},mput=function(r,c,cell){mws[X.utils.encode_cell({r:r,c:c})]=cell;},MN=["January","February","March","April","May","June","July","August","September","October","November","December"],mb={};
     recs.forEach(function(x){var d=new Date(x.o.createdAt||Date.now()),k=d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2);var m=mb[k]||(mb[k]={n:0,boxes:0,total:0,profit:0,paid:0,due:0});
