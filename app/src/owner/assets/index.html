@@ -1216,21 +1216,31 @@ function render(){
 var LEAD_ST=[["new","New","#1D4ED8","#DBEAFE"],["contacted","Contacted","#7C3AED","#EDE9FE"],["interested","Interested","#0D9488","#CCFBF1"],["followup","Follow-up","#C2410C","#FFEDD5"],["sample","Sample given","#A16207","#FEF9C3"],["notint","Not interested","#B91C1C","#FEE2E2"]];
 function leadSt(v){for(var i=0;i<LEAD_ST.length;i++)if(LEAD_ST[i][0]===v)return LEAD_ST[i];return LEAD_ST[0];}
 function findLead(id){for(var i=0;i<leads.length;i++)if(leads[i].id===id)return leads[i];return null;}
-function openLeads(){window._leadsOpen=true;
-  var rows=leads.map(function(l){var st=leadSt(l.status);
+function leadPark(id,on){var l=findLead(id);if(!l)return;
+  if(on&&!confirm("Move "+(l.company||"this customer")+" to \u201cNot interested now\u201d?\n\nAll their details are kept. You can move them back any time."))return;
+  db.collection("leads").doc(id).update(on?{parked:true,parkedAt:Date.now()}:{parked:false,unparkedAt:Date.now()}).catch(function(){alert("Could not move. Check internet.");});}
+function leadTab(t){window._leadTab=t;var sc=$("sheet").scrollTop;openLeads();$("sheet").scrollTop=0;}
+function openLeads(){window._leadsOpen=true;var tab=window._leadTab||"now";
+  var nowL=leads.filter(function(l){return !l.parked;}),later=leads.filter(function(l){return !!l.parked;}),show=tab==="later"?later:nowL;
+  var rows=show.map(function(l){var st=leadSt(l.status);
     return '<div class="card" style="margin-top:10px;padding:12px 14px"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">'+
       '<div><div class="nm" style="font-size:16px">'+esc(l.company)+'</div>'+
       '<div style="font-size:13px;color:var(--mute)">'+(l.contact?'👤 '+esc(l.contact)+'<br>':'')+'📱 '+esc(l.phone||"—")+'</div>'+
       (l.createdAt?'<div style="font-size:12px;color:#1D4ED8;font-weight:700;margin-top:2px">📅 Added '+new Date(l.createdAt).toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short",year:"numeric"})+'</div>':'')+
+      (l.parked&&l.parkedAt?'<div style="font-size:12px;color:#6B7280;font-weight:700;margin-top:2px">💤 Not interested since '+new Date(l.parkedAt).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"})+'</div>':'')+
       (l.notes?'<div style="font-size:12px;color:var(--text);margin-top:4px">📝 '+esc(l.notes)+'</div>':'')+'</div>'+
       '<span class="pill" style="background:'+st[3]+';color:'+st[2]+';white-space:nowrap">'+st[1]+'</span></div>'+
       '<div class="acts"><button class="sm b-green" onclick="leadToCustomer(\''+l.id+'\')">✅ Add to customers</button>'+
       (l.phone?'<button class="sm b-out" style="flex:0 0 auto;min-width:0;padding:9px 12px" onclick="dial(\''+esc(l.phone)+'\')">📞</button>':'')+
       '<button class="sm b-out" style="flex:0 0 auto;min-width:0;padding:9px 12px" onclick="editLead(\''+l.id+'\')">✏️</button>'+
-      '<button class="sm" style="flex:0 0 auto;min-width:0;background:#DC2626;color:#fff;padding:9px 12px" onclick="deleteLead(\''+l.id+'\')">🗑</button></div></div>';}).join("");
+      '<button class="sm" style="flex:0 0 auto;min-width:0;background:#DC2626;color:#fff;padding:9px 12px" onclick="deleteLead(\''+l.id+'\')">🗑</button></div>'+
+      (l.parked?'<button class="sm b-out" style="width:100%;margin-top:8px;padding:10px;color:#047857;border:2px solid #047857" onclick="leadPark(\''+l.id+'\',false)">↩️ Interested again — move back to Upcoming</button>'
+        :'<button class="sm b-out" style="width:100%;margin-top:8px;padding:10px;color:#6B7280" onclick="leadPark(\''+l.id+'\',true)">💤 Not interested now — move to the other tab</button>')+'</div>';}).join("");
+  var tb=function(t,label,n){var on=tab===t;return '<button class="sm" style="flex:1;padding:11px 6px;border-radius:12px;font-weight:800;background:'+(on?'#1D4ED8':'#E2E8F0')+';color:'+(on?'#fff':'#475569')+'" onclick="leadTab(\''+t+'\')">'+label+' ('+n+')</button>';};
   $("sheet").innerHTML='<h3>🌱 Upcoming customers</h3><div style="font-size:12px;color:var(--mute)">People you are talking to. When they start ordering, tap ✅ Add to customers.</div>'+
-    '<button class="save" style="background:#1D4ED8;margin-top:10px" onclick="editLead(\'\')">➕ Add upcoming customer</button>'+
-    (leads.length?rows:'<div class="empty">No upcoming customers yet.</div>')+
+    '<div style="display:flex;gap:8px;margin-top:10px">'+tb("now","🌱 Upcoming",nowL.length)+tb("later","💤 Not interested now",later.length)+'</div>'+
+    (tab==="now"?'<button class="save" style="background:#1D4ED8;margin-top:10px" onclick="editLead(\'\')">➕ Add upcoming customer</button>':'<div style="font-size:12px;color:var(--mute);margin-top:8px">Kept for later. All details are saved; tap ↩️ when they are interested again.</div>')+
+    (show.length?rows:'<div class="empty">'+(tab==="now"?'No upcoming customers.':'Nobody here yet.')+'</div>')+
     '<button class="cancel" onclick="closeLeads()">Close</button>';
   $("scrim").classList.add("open");}
 function closeLeads(){window._leadsOpen=false;closeSheet();}
