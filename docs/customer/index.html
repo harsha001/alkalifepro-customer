@@ -153,7 +153,31 @@ function appUpi(scheme,amount){var u=scheme+"pa="+encodeURIComponent(BIZ.upi)+"&
 var PAY_PAGE="https://harsha001.github.io/alkalifepro-customer/pay/";
 function upiInv(amount,inv){var u=upiUri(amount);if(inv)u+="&tn="+encodeURIComponent("Invoice "+inv);return u;}
 function payPageUrl(amount,inv){var u=PAY_PAGE+"?am="+(+amount||0).toFixed(2);if(inv)u+="&inv="+encodeURIComponent(inv);return u;}
-function upiPay(amount){if(window.AndroidApp&&AndroidApp.pay){AndroidApp.pay(upiUri(amount));return;}payPreferred(amount);}
+// UPI apps decline payment links to a personal UPI ID ("declined for security reasons"),
+// so Pay shows the ways that work: pay to the UPI ID (copied), or scan / upload the QR.
+function copyText(t,msg){function ok(){alert(msg);}
+  try{if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(ok,function(){fb();});return;}}catch(e){}
+  fb();function fb(){var x=document.createElement("textarea");x.value=t;x.style.position="fixed";x.style.opacity="0";document.body.appendChild(x);x.select();
+    try{document.execCommand("copy");ok();}catch(e){prompt("Copy this:",t);}document.body.removeChild(x);}}
+function upiPay(amount){var amt=Math.round((+amount||0)*100)/100;
+  $("sheet").innerHTML='<h3>💳 Pay '+rupee(amt)+'</h3>'+
+    '<div style="font-size:13px;color:var(--mute)">Pay to <b style="color:var(--text)">Alkalife Pro</b> with any UPI app (GPay, PhonePe, Paytm, BHIM).</div>'+
+    '<div style="background:#EEF2FF;border-radius:12px;padding:12px;margin-top:12px">'+
+      '<div style="font-weight:800;color:#1D4ED8">Way 1 — Pay to UPI ID</div>'+
+      '<div style="font-size:13px;margin-top:4px">1. Copy the UPI ID. 2. Open your UPI app → <b>Pay UPI ID / number</b> → paste. 3. Enter <b>'+rupee(amt)+'</b> and pay.</div>'+
+      '<div style="text-align:center;font-weight:800;font-size:17px;margin:10px 0 6px">'+BIZ.upi+'</div>'+
+      '<div style="display:flex;gap:8px"><button class="save" style="margin:0;flex:1;background:#1D4ED8" onclick="copyText(BIZ.upi,\'UPI ID copied: \'+BIZ.upi+\'\\n\\nNow open your UPI app, choose Pay UPI ID, and paste it.\')">📋 Copy UPI ID</button>'+
+      '<button class="save" style="margin:0;flex:1;background:#fff;color:#1D4ED8;border:2px solid #1D4ED8" onclick="copyText(\''+amt+'\',\'Amount copied: '+amt+'\')">📋 Copy amount</button></div></div>'+
+    '<div style="background:#F0FDF4;border-radius:12px;padding:12px;margin-top:10px">'+
+      '<div style="font-weight:800;color:#047857">Way 2 — Scan the QR</div>'+
+      '<div style="font-size:13px;margin-top:4px">From another phone: scan it. From this phone: tap <b>Save QR</b>, then in your UPI app choose <b>Scan → Upload from gallery</b>.</div>'+
+      '<img src="'+UPI_QR+'" alt="Alkalife Pro UPI QR code" style="display:block;width:100%;max-width:260px;margin:10px auto;border-radius:12px">'+
+      '<button class="save" style="margin:0;background:#047857" onclick="saveUpiQr()">⬇️ Save QR to phone</button></div>'+
+    '<div style="font-size:12px;color:var(--mute);margin-top:10px">After paying, take a screenshot and upload it with <b>📎 Upload payment screenshot</b>, then tap <b>I\'ve paid</b>.</div>'+
+    '<div style="text-align:center;margin-top:8px"><a href="javascript:void 0" onclick="upiPayDirect('+amt+')" style="font-size:12px;color:var(--mute)">Open UPI app directly (may be declined by the app)</a></div>'+
+    '<button class="cancel" onclick="closeSheet()">Close</button>';
+  $("scrim").classList.add("open");$("sheet").scrollTop=0;}
+function upiPayDirect(amount){if(window.AndroidApp&&AndroidApp.pay){AndroidApp.pay(upiUri(amount));return;}payPreferred(amount);}
 // iPhone/web: open PhonePe; if not installed, open Google Pay.
 function payPreferred(amount){
   var phonepe=appUpi("phonepe://pay?",amount);
