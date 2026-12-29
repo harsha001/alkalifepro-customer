@@ -296,13 +296,13 @@ function sharePdfB64(b64,name,caption,phone,fallback){
   ov.querySelector("#pdfShareGo").onclick=function(){navigator.share({files:[f],title:name,text:caption||""}).catch(function(){});document.body.removeChild(ov);};}
 function shareInvoice(o){
   var amt=o.invTotal||0,link=payPageUrl(amt,o.invNo);
-  var cap="Invoice "+(o.invNo||"")+" from "+BIZ.name+" — "+rupee(amt)+". Tap Pay in the PDF to pay via UPI.";
-  function asLink(){var msg="Invoice "+(o.invNo||"")+" from "+BIZ.name+" — "+rupee(amt)+".\nTap to pay via UPI: "+link;
+  var cap="Invoice "+(o.invNo||"")+" from "+BIZ.name+" — "+rupee(amt)+". To pay: copy the UPI ID "+BIZ.upi+" into any UPI app (Pay UPI ID), or scan the QR in the PDF.";
+  function asLink(){var msg="Invoice "+(o.invNo||"")+" from "+BIZ.name+" — "+rupee(amt)+".\nPay to UPI ID: "+BIZ.upi+" (copy it into any UPI app), or open the invoice: "+link;
     if(navigator.share){navigator.share({title:"ALKALIFE PRO Invoice",text:msg,url:link}).catch(function(){});return;}
     window.open("https://wa.me/?text="+encodeURIComponent(msg),"_blank");}
   pdfBusy(true);
   buildInvoicePdf(o).then(function(b64){pdfBusy(false);sharePdfB64(b64,invFileName(o),cap,"",asLink);})
-  .catch(function(){pdfBusy(false);alert("Could not make the PDF (check internet). Sending the pay link instead.");asLink();});
+  .catch(function(){pdfBusy(false);alert("Could not make the PDF (check internet). Sending the UPI ID by message instead.");asLink();});
 }
 function supOrderHtml(o){
   var addr=o.address||"";var dt=o.sentAt||o.createdAt||Date.now();var sched=(o.deliverTs)?fmtD(o.deliverTs):"";

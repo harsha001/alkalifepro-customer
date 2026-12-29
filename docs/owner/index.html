@@ -236,13 +236,13 @@ function sharePdfB64(b64,name,caption,phone,fallback){
   ov.querySelector("#pdfShareGo").onclick=function(){navigator.share({files:[f],title:name,text:caption||""}).catch(function(){});document.body.removeChild(ov);};}
 function shareInvoice(o){
   var amt=o.invTotal||0,link=payPageUrl(amt,o.invNo);
-  var cap="Invoice "+(o.invNo||"")+" from "+BIZ.name+" — "+rupee(amt)+". Tap Pay in the PDF to pay via UPI.";
-  function asLink(){var msg="Invoice "+(o.invNo||"")+" from "+BIZ.name+" — "+rupee(amt)+".\nTap to pay via UPI: "+link;
+  var cap="Invoice "+(o.invNo||"")+" from "+BIZ.name+" — "+rupee(amt)+". To pay: copy the UPI ID "+BIZ.upi+" into any UPI app (Pay UPI ID), or scan the QR in the PDF.";
+  function asLink(){var msg="Invoice "+(o.invNo||"")+" from "+BIZ.name+" — "+rupee(amt)+".\nPay to UPI ID: "+BIZ.upi+" (copy it into any UPI app), or open the invoice: "+link;
     if(navigator.share){navigator.share({title:"ALKALIFE PRO Invoice",text:msg,url:link}).catch(function(){});return;}
     window.open("https://wa.me/?text="+encodeURIComponent(msg),"_blank");}
   pdfBusy(true);
   buildInvoicePdf(o).then(function(b64){pdfBusy(false);sharePdfB64(b64,invFileName(o),cap,"",asLink);})
-  .catch(function(){pdfBusy(false);alert("Could not make the PDF (check internet). Sending the pay link instead.");asLink();});
+  .catch(function(){pdfBusy(false);alert("Could not make the PDF (check internet). Sending the UPI ID by message instead.");asLink();});
 }
 function supOrderHtml(o){
   var addr=o.address||"";var dt=o.sentAt||o.createdAt||Date.now();var sched=(o.deliverTs)?fmtD(o.deliverTs):"";
@@ -1375,12 +1375,12 @@ function sendGroupBill(id){var g=findGroup(id);if(!g)return;var list=grpSelected
   var total=Math.round(list.reduce(function(a,o){return a+(+o.invTotal||0);},0)*100)/100;
   var stNo="ST-"+Date.now().toString(36).toUpperCase().slice(-6);
   var ph=String(g.phone||"").replace(/[^0-9]/g,"");if(ph.length===10)ph="91"+ph;
-  var cap="Combined bill "+stNo+" from "+BIZ.name+" for "+g.name+" — "+list.length+" invoice"+(list.length>1?"s":"")+", total "+rupee(total)+". Tap Pay in the PDF to pay everything in one payment.";
+  var cap="Combined bill "+stNo+" from "+BIZ.name+" for "+g.name+" — "+list.length+" invoice"+(list.length>1?"s":"")+", total "+rupee(total)+". Please pay everything in ONE payment: copy the UPI ID "+BIZ.upi+" into any UPI app, or scan the QR in the PDF.";
   function asLink(){window.location.href="https://wa.me/"+ph+"?text="+encodeURIComponent(cap+" "+payPageUrl(total,stNo));}
   var b=db.batch(),now=Date.now();list.forEach(function(o){b.update(db.collection("orders").doc(o.id),{stmtNo:stNo,stmtAt:now});});b.commit().catch(function(){});
   pdfBusy(true,"Preparing combined bill…");
   buildHtmlPdf(statementHtml(g,list,stNo,total)).then(function(b64){pdfBusy(false);sharePdfB64(b64,"ALKALIFE_PRO_"+stNo+".pdf",cap,ph,asLink);})
-  .catch(function(){pdfBusy(false);alert("Could not make the PDF (check internet). Sending the message with the pay link instead.");asLink();});}
+  .catch(function(){pdfBusy(false);alert("Could not make the PDF (check internet). Sending the message with the UPI ID instead.");asLink();});}
 function markGroupPaid(id){var g=findGroup(id);if(!g)return;var list=grpSelected();if(!list.length){alert("Tick at least one invoice.");return;}
   var total=list.reduce(function(a,o){return a+(+o.invTotal||0);},0);
   if(!confirm("Mark "+list.length+" invoice"+(list.length>1?"s":"")+" ("+rupee(total)+") for "+g.name+" as PAID?\n\n"+list.map(function(o){return "• "+(o.invCompany||o.company)+" "+(o.invNo||"")+" "+rupee(o.invTotal||0);}).join("\n")))return;
@@ -1474,7 +1474,7 @@ function waText(o,kind){
     case "confirmed":return "Hello "+who+", your order of "+n+" of "+sizeOf(productOf(o))+"ml water from "+BIZ.name+" is confirmed. Delivery "+when+". Thank you!";
     case "out":return "Hello "+who+", your "+BIZ.name+" order ("+n+") is out for delivery and will reach you soon.";
     case "delivered":return "Hello "+who+", your "+BIZ.name+" order ("+n+") has been delivered. Thank you for choosing us!";
-    case "pay":return "Hello "+who+", a gentle reminder: payment of "+rupee(amt)+" is pending for invoice "+(o.invNo||"")+". UPI ID: "+BIZ.upi+". Pay here: "+payPageUrl(amt,o.invNo)+" . Thank you!";
+    case "pay":return "Hello "+who+", a gentle reminder: payment of "+rupee(amt)+" is pending for invoice "+(o.invNo||"")+". Please pay to UPI ID "+BIZ.upi+" (copy it into any UPI app), or scan the QR here: "+payPageUrl(amt,o.invNo)+" . Thank you!";
   }return "";}
 function waNum(o){var p=String(o.phone||"").replace(/[^0-9]/g,"");if(p.length===10)p="91"+p;return p;}
 function openWa(id,hl){var o=findOrder(id);if(!o)return;window._waId=id;
@@ -1490,11 +1490,11 @@ function waSend(kind){var o=findOrder(window._waId);if(!o)return;var ph=waNum(o)
   var t=kind==="custom"?(($("waCustom")&&$("waCustom").value)||"").trim():waText(o,kind);if(!t){alert("Type a message first.");return;}
   window.location.href="https://wa.me/"+ph+"?text="+encodeURIComponent(t);}
 function waInvoice(){var o=findOrder(window._waId);if(!o)return;var ph=waNum(o);
-  var cap="Invoice "+(o.invNo||"")+" from "+BIZ.name+" — "+rupee(o.invTotal||0)+". Tap Pay in the PDF to pay via UPI.";
+  var cap="Invoice "+(o.invNo||"")+" from "+BIZ.name+" — "+rupee(o.invTotal||0)+". To pay: copy the UPI ID "+BIZ.upi+" into any UPI app (Pay UPI ID), or scan the QR in the PDF.";
   function asLink(){window.location.href="https://wa.me/"+ph+"?text="+encodeURIComponent(cap+" "+payPageUrl(o.invTotal||0,o.invNo));}
   pdfBusy(true);
   buildInvoicePdf(o).then(function(b64){pdfBusy(false);sharePdfB64(b64,invFileName(o),cap,ph,asLink);})
-  .catch(function(){pdfBusy(false);alert("Could not make the PDF (check internet). Sending the message with the pay link instead.");asLink();});}
+  .catch(function(){pdfBusy(false);alert("Could not make the PDF (check internet). Sending the message with the UPI ID instead.");asLink();});}
 function setStatus(id,s){var u={status:s};if(s==="Accepted")u.acceptedAtOwner=Date.now();db.collection("orders").doc(id).update(u).catch(function(){alert("Update failed.");});}
 function deleteOrder(id){var o=findOrder(id);if(!o)return;
   var st=o.paid?"Paid":(o.invoiceSent?"Invoiced · unpaid":"Not invoiced");
