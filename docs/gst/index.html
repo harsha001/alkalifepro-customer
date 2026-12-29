@@ -399,7 +399,7 @@ function drawMonth(){var k=curMonth,rows=monthRows(k),s=sums(rows),pu=monthPurch
         (r.igst?'<span style="color:var(--mute)">Input IGST</span><b style="text-align:right;color:#15803D">'+money(r.igst)+'</b>':
           '<span style="color:var(--mute)">Input CGST</span><b style="text-align:right;color:#15803D">'+money(r.cgst)+'</b><span style="color:var(--mute)">Input SGST</span><b style="text-align:right;color:#15803D">'+money(r.sgst)+'</b>')+'</div>'+
       (p.note?'<div style="font-size:12px;color:var(--mute);margin-top:6px">📝 '+esc(p.note)+'</div>':'')+
-      '<div style="display:flex;gap:6px;margin-top:10px"><button class="sm b-out" onclick="editPurchase(\''+p.id+'\')">✏️ Edit</button>'+
+      '<div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap">'+(p.bill?'<button class="sm b-violet" onclick="viewBill(\''+p.id+'\')">📎 View bill</button>':'<button class="sm b-out" style="color:var(--mute)" onclick="editPurchase(\''+p.id+'\')">📷 Add bill</button>')+'<button class="sm b-out" onclick="editPurchase(\''+p.id+'\')">✏️ Edit</button>'+
         '<button class="sm b-out" style="color:var(--red)" onclick="deletePurchase(\''+p.id+'\')">🗑️ Delete</button></div></div>';}).join("");
   var purSection='<div class="h" style="margin-top:22px">Purchases — input GST (debit)</div>'+
     '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">'+stat("Bills",pu.length)+stat("Paid",money(ps.value),"#B91C1C")+stat("Input GST",money(taxOf(ps)),"#15803D")+'</div>'+
@@ -422,7 +422,52 @@ function drawMonth(){var k=curMonth,rows=monthRows(k),s=sums(rows),pu=monthPurch
 
 // ----- add / edit / delete a purchase bill -----
 function vendors(){var seen={},out=[];purchases.slice().reverse().forEach(function(p){var n=(p.vendor||"").trim();if(n&&!seen[n.toLowerCase()]){seen[n.toLowerCase()]=1;out.push(p);}});return out;}
-function editPurchase(id,mk){var p=null;purchases.forEach(function(x){if(x.id===id)p=x;});var d=p?new Date(p.date):new Date();
+// ---- bill photo / PDF for a purchase (stored in parts, so any size keeps full clarity) ----
+var puBill=null; // {data,type,name,size} new file, or {remove:true}
+var BILL_CH=900000;
+function billParts(id,data,ver){var n=Math.ceil(data.length/BILL_CH),p=Promise.resolve();
+  for(var i=0;i<n;i++){(function(i){p=p.then(function(){return db.collection("counters").doc("gstBill_"+id+"_p"+i).set({d:data.slice(i*BILL_CH,(i+1)*BILL_CH),v:ver});});})(i);}
+  return p.then(function(){return n;});}
+function loadBill(p){var b=p&&p.bill;if(!b||!(b.parts>0))return Promise.reject(new Error("none"));var ps=[];
+  for(var i=0;i<b.parts;i++)ps.push(db.collection("counters").doc("gstBill_"+p.id+"_p"+i).get());
+  return Promise.all(ps).then(function(a){var t="";a.forEach(function(d){var x=d.exists&&d.data();if(!x||x.v!==b.ver)throw new Error("part");t+=x.d;});return t;});}
+function puBillPick(){var pi=$("puBillIn");pi.value="";pi.click();}
+function puBillPicked(inp){var f=inp.files&&inp.files[0];if(!f)return;
+  if(f.size>25*1024*1024){alert("That file is over 25 MB. Please use a smaller photo or PDF.");return;}
+  var isPdf=/pdf/i.test(f.type)||/\.pdf$/i.test(f.name||""),fr=new FileReader();
+  fr.onerror=function(){alert("Couldn't read that file.");};
+  fr.onload=function(){
+    if(isPdf){puBill={data:fr.result,type:"pdf",name:f.name||"bill.pdf",size:f.size};puBillRender();return;}
+    var img=new Image();img.onerror=function(){alert("Couldn't use that image. Please pick a photo or a PDF.");};
+    img.onload=function(){var mx=2000,w=img.width,h=img.height;if(w>mx||h>mx){if(w>=h){h=Math.round(h*mx/w);w=mx;}else{w=Math.round(w*mx/h);h=mx;}}
+      var c=document.createElement("canvas");c.width=w;c.height=h;var g=c.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,w,h);g.drawImage(img,0,0,w,h);
+      puBill={data:c.toDataURL("image/jpeg",0.85),type:"image",name:(f.name||"bill").replace(/\.[^.]*$/,"")+".jpg",size:f.size};puBillRender();};
+    img.src=fr.result;};
+  fr.readAsDataURL(f);}
+function puBillRender(){var box=$("puBillBox");if(!box)return;var cur=window._puEdit&&window._puEdit.bill,h="";
+  if(puBill&&puBill.data){h=(puBill.type==="image"?'<img src="'+puBill.data+'" style="display:block;max-width:100%;max-height:220px;margin:0 auto 8px;border-radius:8px;border:1px solid var(--line)">':'<div style="font-weight:700;margin-bottom:8px">📄 '+esc(puBill.name)+'</div>')+
+      '<div style="font-size:12px;color:#047857;font-weight:700;margin-bottom:6px">✓ New bill ready — it is saved when you tap Save.</div>';}
+  else if(cur&&!(puBill&&puBill.remove)){h='<div style="font-weight:700;margin-bottom:8px">📎 Bill attached ('+(cur.type==="pdf"?"PDF":"photo")+') <a href="javascript:void 0" onclick="viewBill(\''+window._puEdit.id+'\',1)" style="color:#1D4ED8">View</a></div>';}
+  else h='<div style="font-size:12px;color:var(--mute);margin-bottom:6px">No bill attached yet.</div>';
+  var has=(puBill&&puBill.data)||(cur&&!(puBill&&puBill.remove));
+  box.innerHTML=h+'<div style="display:flex;gap:8px"><button type="button" class="sm b-out" style="flex:1;padding:11px;border:2px dashed #B91C1C;color:#B91C1C" onclick="puBillPick()">📷 '+(has?'Replace bill':'Add bill photo / PDF')+'</button>'+
+    (has?'<button type="button" class="sm b-out" style="padding:11px;color:var(--red)" onclick="puBill={remove:true};puBillRender()">🗑 Remove</button>':'')+'</div>';}
+function viewBill(id,fromForm){var p=null;purchases.forEach(function(x){if(x.id===id)p=x;});if(!p||!p.bill)return;
+  var inForm=!!fromForm;
+  loadBill(p).then(function(data){
+    if(p.bill.type==="pdf"){openStoredPdf(data,p.bill.name||"bill.pdf");return;}
+    var b64=data.slice(data.indexOf(",")+1),nm=(p.vendor||"bill").replace(/[^\w\- ]+/g,"")+" "+(p.billNo||"")+".jpg";
+    if(inForm){var w=document.createElement("div");w.className="pop show";w.style.zIndex=99999;w.innerHTML='<div class="popc" style="max-height:90vh;overflow:auto"><img src="'+data+'" style="width:100%;border-radius:8px"><button class="popok" onclick="this.closest(\'.pop\').remove()">Close</button></div>';document.body.appendChild(w);return;}
+    $("sheet").innerHTML='<h3>📎 Bill — '+esc(p.vendor||"")+'</h3><div style="font-size:12px;color:var(--mute);margin-bottom:8px">'+(p.billNo?'Bill '+esc(p.billNo)+' &#183; ':'')+money(p.value)+'</div>'+
+      '<img src="'+data+'" style="width:100%;border-radius:10px;border:1px solid var(--line)">'+
+      '<button class="save" style="background:#1D4ED8" onclick="shareBillImg(\''+id+'\')">📤 Share / save the photo</button>'+
+      '<button class="cancel" onclick="closeSheet()">Close</button>';
+    $("scrim").classList.add("open");$("sheet").scrollTop=0;window._billData={id:id,b64:b64,name:nm};
+  }).catch(function(){alert("Could not load the bill. Check internet.");});}
+function shareBillImg(id){var x=window._billData;if(!x||x.id!==id)return;
+  if(window.AndroidApp&&AndroidApp.shareFile){AndroidApp.shareFile(x.b64,x.name,"image/jpeg","Purchase bill");return;}
+  var a=document.createElement("a");a.href="data:image/jpeg;base64,"+x.b64;a.download=x.name;document.body.appendChild(a);a.click();a.remove();}
+function editPurchase(id,mk){var p=null;purchases.forEach(function(x){if(x.id===id)p=x;});puBill=null;window._puEdit=p;var d=p?new Date(p.date):new Date();
   if(!p&&mk&&mk!==monthKey(new Date())){var q=mk.split("-");d=new Date(+q[0],+q[1],0);}
   var lastRate=(purchases.length?purchases[purchases.length-1].rate:18)||18,rt=p?+p.rate:lastRate,vs=vendors();
   $("sheet").innerHTML='<h3>'+(p?'✏️ Edit purchase bill':'➖ Add purchase bill (debit)')+'</h3><div style="font-size:13px;color:var(--mute)">A bill you paid from the company account. The GST in it is your input credit.</div>'+
@@ -435,9 +480,11 @@ function editPurchase(id,mk){var p=null;purchases.forEach(function(x){if(x.id===
     '<label>IGST (₹) — only if the vendor is in another state</label><input id="puIgst" type="number" inputmode="decimal" step="0.01" value="'+(p&&p.igst?p.igst:"")+'" placeholder="Leave blank for CGST + SGST" oninput="puCalc()">'+
     '<button class="sm b-out" style="margin-top:6px;width:100%" onclick="var t=puCalc(true);$(\'puIgst\').value=t.tax;puCalc()">Fill IGST with the full GST</button>'+
     '<label>Note</label><input id="puNote" value="'+esc(p?p.note||"":"")+'" placeholder="e.g. 5000 empty bottles, transport">'+
+    '<label>Bill photo / PDF (for your records)</label><div id="puBillBox" style="background:#FEF2F2;border-radius:10px;padding:10px"></div>'+
+    '<input id="puBillIn" type="file" accept="image/*,application/pdf" style="display:none" onchange="puBillPicked(this)">'+
     '<div id="puCalc" style="margin-top:10px;background:#F0FDF4;border-radius:10px;padding:10px;font-size:13px">Enter the amount to see the GST.</div>'+
     '<button class="save" style="background:#B91C1C" onclick="savePurchase('+(p?'\''+p.id+'\'':'null')+')">💾 '+(p?'Save changes':'Add purchase bill')+'</button><button class="cancel" onclick="closeSheet()">Cancel</button>';
-  $("scrim").classList.add("open");puCalc();}
+  $("scrim").classList.add("open");puCalc();puBillRender();}
 function puFill(){var n=$("puVen").value.trim().toLowerCase();if($("puGst").value)return;vendors().forEach(function(v){if((v.vendor||"").toLowerCase()===n&&v.gstin){$("puGst").value=v.gstin;}});}
 function puCalc(quiet){var v=r2($("puVal").value),rt=+$("puRate").value||0,base=Math.round(v/(1+rt/100)),tax=r2(v-base),ig=r2($("puIgst").value),half=ig>0?0:r2(tax/2);
   if(!quiet&&v>0)$("puCalc").innerHTML='Taxable value: <b>'+money(base)+'</b><br>'+(ig>0?'Input IGST: <b>'+money(ig)+'</b>':'Input CGST: <b>'+money(half)+'</b> · Input SGST: <b>'+money(half)+'</b>')+'<br>Input GST credit: <b style="color:#15803D">'+money(ig>0?ig:tax)+'</b>';
@@ -446,10 +493,12 @@ function savePurchase(id){var t=puCalc(true),dv=$("puDate").value,ven=$("puVen")
   if(!ven){alert("Please enter the vendor name.");return;}if(!(t.v>0)){alert("Please enter the amount paid.");return;}if(!dv){alert("Please choose the bill date.");return;}
   var q=dv.split("-"),dt=new Date(+q[0],+q[1]-1,+q[2]).getTime(),now=Date.now();
   var rec={id:id||("p"+now),date:dt,vendor:ven,gstin:$("puGst").value.trim().toUpperCase().replace(/\s+/g,""),billNo:$("puNo").value.trim(),value:t.v,rate:t.rt,igst:t.ig>0?t.ig:0,note:$("puNote").value.trim(),updatedAt:now};
-  db.runTransaction(function(tx){return tx.get(purRef).then(function(d){var items=(d.exists&&d.data().items)||[],found=false;
+  var old=window._puEdit;if(old&&old.bill&&!(puBill&&(puBill.remove||puBill.data)))rec.bill=old.bill;
+  var nb=puBill&&puBill.data?puBill:null,btn=document.querySelector("#sheet .save");if(btn){btn.disabled=true;btn.textContent=nb?"Saving bill photo…":"Saving…";}
+  (nb?billParts(rec.id,nb.data,now).then(function(n){rec.bill={parts:n,ver:now,type:nb.type,name:nb.name,size:nb.size||0};}):Promise.resolve()).then(function(){return db.runTransaction(function(tx){return tx.get(purRef).then(function(d){var items=(d.exists&&d.data().items)||[],found=false;
       items=items.map(function(x){if(x.id===rec.id){found=true;rec.createdAt=x.createdAt||now;return rec;}return x;});if(!found){rec.createdAt=now;items.push(rec);}
-      tx.set(purRef,{items:items,updatedAt:now});});})
-  .then(function(){closeSheet();var k=monthKey(new Date(dt));if(curMonth!==k)openMonth(k);}).catch(function(){alert("Could not save. Check internet.");});}
+      tx.set(purRef,{items:items,updatedAt:now});});});})
+  .then(function(){puBill=null;closeSheet();var k=monthKey(new Date(dt));if(curMonth!==k)openMonth(k);}).catch(function(){if(btn){btn.disabled=false;btn.textContent="💾 Save";}alert("Could not save. Check internet.");});}
 function deletePurchase(id){var p=null;purchases.forEach(function(x){if(x.id===id)p=x;});if(!p)return;
   if(!confirm("Delete the purchase bill from "+p.vendor+" ("+rupee(p.value)+")?"))return;
   db.runTransaction(function(tx){return tx.get(purRef).then(function(d){var items=((d.exists&&d.data().items)||[]).filter(function(x){return x.id!==id;});tx.set(purRef,{items:items,updatedAt:Date.now()});});})
