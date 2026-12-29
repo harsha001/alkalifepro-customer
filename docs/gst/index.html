@@ -350,6 +350,30 @@ function netBox(sa,pu){var out=taxOf(sa),inp=taxOf(pu),net=r2(out-inp);
     '<div style="font-size:13px;font-weight:700;opacity:.9">'+(net>=0?'Net GST payable':'Input credit left over (carry forward)')+'</div><div style="font-size:28px;font-weight:900">'+money(Math.abs(net))+'</div>'+
     '<div style="font-size:12px;opacity:.95">Output GST on sales '+money(out)+' − Input GST on purchases '+money(inp)+'</div>'+
     '<div style="font-size:12px;opacity:.95;margin-top:2px">CGST '+money(r2(sa.cgst-pu.cgst))+' · SGST '+money(r2(sa.sgst-pu.sgst))+' · IGST '+money(r2(sa.igst-pu.igst))+'</div></div>';}
+// ----- Missing GST numbers: an order that had a number dropped out of the list in the owner app -----
+function gstGaps(){if(!loaded)return [];var used={},stale={};
+  allOrders.forEach(function(o){if(!o.gstNo)return;if(isGstInv(o))used[o.gstNo]=1;else if(!o.gstExcluded)stale[o.gstNo]=o;});
+  var top=Math.max(GST_START-1,invNextGst-1),miss=[];
+  for(var n=GST_START;n<=top;n++)if(!used[n])miss.push({n:n,o:stale[n]||null});return miss;}
+function gapWhy(o){if(!o)return "the order was deleted in the owner app";
+  if(o.payMode!==GST_MODE&&!o.gstOnly)return "Final payment was changed to "+(o.payMode?"\u201c"+o.payMode+"\u201d":"not set");
+  if(!o.completed)return "the order was moved back from completed";if(!o.invoiceSent)return "the invoice was taken back";return "the invoice amount is 0";}
+function gapBox(){var m=gstGaps();if(!m.length)return "";
+  return '<div class="card" style="border:2px solid #F59E0B;background:#FFFBEB">'+
+    '<div style="font-weight:800;color:#92400E">⚠️ Missing GST number'+(m.length>1?'s':'')+': '+m.map(function(x){return "INV-"+x.n;}).join(", ")+'</div>'+
+    m.map(function(x){return '<div style="font-size:13px;margin-top:6px"><b>INV-'+x.n+'</b>'+(x.o?' — '+esc(custName(x.o))+' ('+rupee(x.o.invTotal)+')':'')+': '+esc(gapWhy(x.o))+'.</div>';}).join("")+
+    '<div style="font-size:12px;color:var(--mute);margin-top:6px">If that order should be in GST, set its Final payment back to “To Alkalife a/c” in the owner app. Otherwise close the gap so the numbers run without a break.</div>'+
+    '<button class="save" style="margin:10px 0 0;background:#B45309" onclick="closeGstGaps()">🔢 Close the gap (renumber)</button></div>';}
+function closeGstGaps(){var m=gstGaps();if(!m.length)return;
+  var live=allOrders.filter(function(o){return isGstInv(o)&&o.gstNo;}).sort(function(a,b){return a.gstNo-b.gstNo;}),moves=[];
+  live.forEach(function(o,i){var nn=GST_START+i;if(o.gstNo!==nn)moves.push({o:o,to:nn});});
+  var msg="Close the gap in the GST numbers?\n\n"+(moves.length?moves.slice(0,8).map(function(x){return "• INV-"+x.o.gstNo+" → INV-"+x.to+"  ("+custName(x.o)+")";}).join("\n")+(moves.length>8?"\n• …and "+(moves.length-8)+" more":""):"No invoice numbers change.")+
+    "\n\nThe next new GST invoice will be INV-"+(GST_START+live.length)+".";
+  if(!confirm(msg))return;var now=Date.now(),jobs=[];
+  m.forEach(function(x){if(x.o)jobs.push(db.collection("orders").doc(x.o.id).update({gstNo:null,gstPrevNo:x.n,gstDroppedAt:now}));});
+  moves.forEach(function(x){jobs.push(db.collection("orders").doc(x.o.id).update({gstNo:x.to,gstRenumberedAt:now}));});
+  jobs.push(gstRef.set({next:GST_START+live.length,updatedAt:now}));
+  pdfBusy(true,"Renumbering…");Promise.all(jobs).then(function(){pdfBusy(false);}).catch(function(){pdfBusy(false);alert("Could not finish. Check internet and try again.");});}
 function drawHome(){var by={},now=new Date();by[monthKey(now)]=[];
   allOrders.forEach(function(o){if(isGstInv(o)){var k=monthKey(invDateOf(o));(by[k]=by[k]||[]).push(gstRow(o));}});
   purchases.forEach(function(p){var k=monthKey(new Date(p.date));by[k]=by[k]||[];});
@@ -361,7 +385,7 @@ function drawHome(){var by={},now=new Date();by[monthKey(now)]=[];
       '<div style="flex:1"><b style="font-size:17px">'+monthName(k)+'</b>'+(cur?' <span class="pill" style="background:#DBEAFE;color:#1D4ED8">This month</span>':'')+
         '<div style="font-size:13px;color:var(--mute);margin-top:2px">'+rows.length+' invoice'+(rows.length===1?'':'s')+(rows.length?' · '+money(s.value):'')+(pu.length?' · '+pu.length+' purchase'+(pu.length===1?'':'s'):'')+'</div>'+
         ((rows.length||pu.length)?'<div style="font-size:13px;font-weight:800;color:'+(net>=0?'#1D4ED8':'#15803D')+'">'+(net>=0?'GST payable ':'Input credit ')+money(Math.abs(net))+'</div>':'')+'</div>'+
-      '<div style="font-size:22px;color:var(--mute)">›</div></div>';}).join("");}
+      '<div style="font-size:22px;color:var(--mute)">›</div></div>';}).join("");$("months").innerHTML=gapBox()+$("months").innerHTML;}
 function openMonth(k){curMonth=k;$("home").style.display="none";$("monthView").style.display="block";drawMonth();window.scrollTo(0,0);}
 function backHome(){curMonth=null;$("monthView").style.display="none";$("home").style.display="block";drawHome();window.scrollTo(0,0);}
 function drawMonth(){var k=curMonth,rows=monthRows(k),s=sums(rows),pu=monthPurch(k),ps=sums(pu);
@@ -410,7 +434,7 @@ function drawMonth(){var k=curMonth,rows=monthRows(k),s=sums(rows),pu=monthPurch
       '<button class="save" style="margin:0;background:#1D4ED8;flex:1" onclick="excelMonth(\'share\',\'pur\')">📤 Share debit Excel</button></div>':'')+
     (plist||'<div class="empty">No purchase bills in '+monthName(k)+'.<br>Add bills you paid from the company account that include GST — their GST is your input credit.</div>');
   $("monthView").innerHTML='<button class="sm b-out" style="flex:none;min-width:0;padding:8px 14px;margin-bottom:10px" onclick="backHome()">‹ Months</button>'+
-    '<div class="h" style="margin-top:0">'+monthName(k)+'</div>'+netBox(s,ps)+
+    '<div class="h" style="margin-top:0">'+monthName(k)+'</div>'+gapBox()+netBox(s,ps)+
     '<div style="font-size:12px;font-weight:800;color:var(--mute);margin:0 0 6px">SALES (OUTPUT GST)</div>'+
     '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">'+stat("Invoices",rows.length)+stat("Invoice value",money(s.value),"#1D4ED8")+stat("Taxable",money(s.taxable))+
       stat("CGST",money(s.cgst))+stat("SGST",money(s.sgst))+stat("IGST",money(s.igst),s.igst?"#C2410C":"")+'</div>'+
@@ -590,7 +614,7 @@ function restoreInv(id){var o=byId(id);if(!o||!o.gstExcluded)return;
 // ----- Add an invoice for an order made outside the apps -----
 function knownNames(){var seen={},out=[];allOrders.forEach(function(o){var n=custName(o);if(n&&!seen[n.toLowerCase()]){seen[n.toLowerCase()]=1;out.push(n);}});
   Object.keys(gstNos).forEach(function(k){var n=(gstNos[k]||{}).company;if(n&&!seen[n.toLowerCase()]){seen[n.toLowerCase()]=1;out.push(n);}});return out.sort();}
-var invNextGst=GST_START;gstRef.onSnapshot(function(d){var n=d.exists&&+(d.data()||{}).next;invNextGst=n&&n>=GST_START?n:GST_START;var e=$("aNoHint");if(e)e.textContent="Automatic: INV-"+invNextGst;},function(){});
+var invNextGst=GST_START;gstRef.onSnapshot(function(d){var n=d.exists&&+(d.data()||{}).next;invNextGst=n&&n>=GST_START?n:GST_START;var e=$("aNoHint");if(e)e.textContent="Automatic: INV-"+invNextGst;if(loaded)draw();},function(){});
 function addInv(mk){var now=new Date(),d=now;
   if(mk&&mk!==monthKey(now)){var p=mk.split("-");d=new Date(+p[0],+p[1],0);} // a past month: its last day
   $("sheet").innerHTML='<h3>➕ Add invoice</h3><div style="font-size:13px;color:var(--mute)">For an order made outside the apps. It goes into that month\'s list and Excel sheet. Owner, customer and supplier apps don\'t show it.</div>'+
