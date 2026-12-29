@@ -462,6 +462,31 @@ function roadOrder(pins,m){var n=pins.length,BIG=1e9;
   idx.forEach(function(i){var p=pins[i],d=D(c,i+1),l=L(c,i+1);p.leg={dur:d,dist:l};dur+=d;dist+=l;c=i+1;path.push(p);});
   return {path:path,km:dist/1000,dur:dur,road:true};}
 // ---- Move stops yourself / add any extra location (this trip only) ----
+// ---- move a stop to any position: tap its letter, or touch-and-hold and drag ----
+function routeMoveTo(i,j){var t=window._lastTrip;if(!t)return;var keys=t.seq.map(function(x){return x.s.key;});
+  i=+i;j=+j;if(i===j||j<0||j>=keys.length)return;var k=keys.splice(i,1)[0];keys.splice(j,0,k);
+  window._routeMine=keys;window._routeMode="mine";var sc=$("sheet").scrollTop;showRoute();$("sheet").scrollTop=sc;}
+function routeDragInit(){var sh=$("sheet");if(!sh)return;var rows=[].slice.call(sh.querySelectorAll(".rtRow"));
+  rows.forEach(function(el){var tm=null,sx=0,sy=0,st0=0,drag=false,from=+el.getAttribute("data-i");
+    function pt(e){return (e.touches&&e.touches[0])||(e.changedTouches&&e.changedTouches[0])||e;}
+    function down(e){if(e.target.closest&&e.target.closest("a,button,select"))return;var p=pt(e);sx=p.clientX;sy=p.clientY;st0=sh.scrollTop;
+      if(e.type==="mousedown"){document.addEventListener("mousemove",move);document.addEventListener("mouseup",up);}
+      tm=setTimeout(function(){tm=null;drag=true;el.style.position="relative";el.style.zIndex=5;el.style.background="#EEF2FF";el.style.boxShadow="0 8px 24px rgba(0,0,0,.25)";el.style.borderRadius="12px";
+        try{if(navigator.vibrate)navigator.vibrate(30);}catch(x){}},380);}
+    function move(e){var p=pt(e);
+      if(!drag){if(tm&&(Math.abs(p.clientX-sx)>8||Math.abs(p.clientY-sy)>8)){clearTimeout(tm);tm=null;}return;}
+      if(e.cancelable)e.preventDefault();var r=sh.getBoundingClientRect();
+      if(p.clientY<r.top+70)sh.scrollTop-=14;else if(p.clientY>r.bottom-70)sh.scrollTop+=14;
+      el.style.transform="translateY("+(p.clientY-sy+(sh.scrollTop-st0))+"px)";}
+    function up(){document.removeEventListener("mousemove",move);document.removeEventListener("mouseup",up);
+      if(tm){clearTimeout(tm);tm=null;}if(!drag)return;drag=false;
+      var b0=el.getBoundingClientRect(),mid=b0.top+b0.height/2,to=0;
+      rows.forEach(function(o){if(o===el)return;var b=o.getBoundingClientRect();if(mid>b.top+b.height/2)to++;});
+      el.style.transform="";el.style.boxShadow="";el.style.background="";el.style.zIndex="";
+      if(to!==from)routeMoveTo(from,to);}
+    el.addEventListener("touchstart",down,{passive:true});el.addEventListener("touchmove",move,{passive:false});
+    el.addEventListener("touchend",up);el.addEventListener("touchcancel",up);el.addEventListener("mousedown",down);
+    el.addEventListener("contextmenu",function(e){e.preventDefault();});});}
 function routeMove(i,d){var t=window._lastTrip;if(!t)return;var keys=t.seq.map(function(x){return x.s.key;}),j=i+d;if(j<0||j>=keys.length)return;
   var k=keys[i];keys[i]=keys[j];keys[j]=k;window._routeMine=keys;window._routeMode="mine";var sc=$("sheet").scrollTop;showRoute();$("sheet").scrollTop=sc;}
 function routeLocForm(from){window._routeResult=false;window._locFrom=from||"";
@@ -581,8 +606,10 @@ function showRoute(){var stops=routeAll().filter(function(s){return routeSel[s.k
   var badge=function(t,bg){return '<div style="flex:0 0 30px;height:30px;border-radius:50%;background:'+bg+';color:#fff;font-weight:800;text-align:center;line-height:30px">'+t+'</div>';};
   var mv=function(i,d,t){var off=(i+d<0||i+d>=seq.length);return '<button class="sm b-out" style="width:46px;min-width:0;padding:6px 0;font-size:15px'+(off?';opacity:.3':'')+'" '+(off?'disabled ':'')+'onclick="routeMove('+i+','+d+')">'+t+'</button>';};
   var list='<div style="display:flex;gap:10px;align-items:center;padding:10px 4px;border-bottom:1px solid var(--line)">'+badge("A","#047857")+'<b style="color:#047857">Start — '+startName()+'</b></div>'+
-    seq.map(function(x,i){return '<div style="display:flex;gap:10px;align-items:flex-start;padding:10px 4px;border-bottom:1px solid var(--line)">'+
-      badge(letter(i),"#DC2626")+
+    seq.map(function(x,i){return '<div class="rtRow" data-i="'+i+'" style="display:flex;gap:10px;align-items:flex-start;padding:10px 4px;border-bottom:1px solid var(--line);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;transition:box-shadow .15s">'+
+      '<div style="position:relative;flex:0 0 30px;text-align:center">'+badge(letter(i),"#DC2626")+'<div style="font-size:10px;font-weight:800;color:#1D4ED8;margin-top:2px">⇅</div>'+
+        '<select aria-label="Move to position" onchange="routeMoveTo('+i+',this.value)" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px">'+
+        seq.map(function(y,j){return '<option value="'+j+'"'+(j===i?' selected':'')+'>'+letter(j)+' — '+esc(y.s.name)+(j===i?' (here now)':'')+'</option>';}).join("")+'</select></div>'+
       '<div style="flex:1"><b>'+esc(x.s.name)+'</b>'+sizePill(x.s.tag||(x.s.big?'250 ML':''))+(x.s.sub?'<br><span style="font-size:12px;color:var(--mute)">'+esc(x.s.sub)+'</span>':'')+
       (x.leg&&r.road?'<br><span style="font-size:12px;font-weight:700;color:#1D4ED8">🚗 '+(Math.round(x.leg.dist/100)/10)+' km · '+Math.max(1,Math.round(x.leg.dur/60))+' min from '+(i?'the stop before':'start')+'</span>':(x.ll?'<br><span style="font-size:12px;font-weight:700;color:#1D4ED8">📏 about '+(Math.round(x.d0*1.3*10)/10)+' km from start</span>':''))+
       (x.text?'<br><span style="font-size:12px;color:#B45309">📝 By address text — placed last</span>':'')+'</div>'+
@@ -592,14 +619,15 @@ function showRoute(){var stops=routeAll().filter(function(s){return routeSel[s.k
   var chip=function(m,t){var on=mode===m;return '<button class="sm" style="flex:1;border:2px solid #1D4ED8;background:'+(on?'#1D4ED8':'#fff')+';color:'+(on?'#fff':'#1D4ED8')+'" onclick="window._routeMode=\''+m+'\';showRoute()">'+t+'</button>';};
   $("sheet").innerHTML='<h3>📋 Delivery list — '+seq.length+' customer'+(seq.length>1?'s':'')+'</h3>'+
     startChips()+'<div style="display:flex;gap:6px;margin:6px 0 8px">'+chip("best","🧭 Best route (least driving)")+chip("near","📏 Nearest first")+(window._routeMine?chip("mine","✋ My order"):'')+'</div>'+
-    '<div style="font-size:13px;color:var(--mute)">'+(mode==="mine"?'Your own order — move stops with ▲ ▼. Tap Best route to let the app choose again.':mode==="near"?'Sorted only by each customer\'s distance from '+startName()+' — this can zig-zag. Use Best route for the least driving.':'Best route: every possible order is checked on real roads and the one with the least driving time from '+startName()+' is used.')+
+    '<div style="font-size:13px;color:var(--mute)">'+(mode==="mine"?'Your own order. Tap Best route to let the app choose again.':mode==="near"?'Sorted only by each customer\'s distance from '+startName()+' — this can zig-zag. Use Best route for the least driving.':'Best route: every possible order is checked on real roads and the one with the least driving time from '+startName()+' is used.')+
       ' The letters match Google Maps (A = start).'+(pins.length>1?(r.road?' <b style="color:#047857">Real roads: whole trip '+(Math.round(r.km*10)/10)+' km, about '+Math.round(r.dur/60)+' min driving.</b>':r.pending?' <b style="color:#1D4ED8">⏳ Checking real road distances…</b>':' Whole trip about '+Math.round(r.km*1.3)+' km (straight-line estimate'+(r.failed?' — road data not available right now':'')+').'):'')+'</div>'+
-    '<div style="margin-top:8px">'+list+'</div>'+
+    '<div style="font-size:12px;font-weight:700;color:#1D4ED8;margin-top:8px">↕ To move a stop: tap its letter and pick the position, or touch and hold it and drag. ▲ ▼ move one step.</div>'+
+    '<div style="margin-top:4px">'+list+'</div>'+
     '<button class="save" style="background:#fff;color:#047857;border:2px solid #047857;margin-top:10px" onclick="routeLocForm()">➕ Add a new location</button>'+
     (parts.length>1?'<div style="font-size:12px;color:#B45309;font-weight:700;margin-top:6px">Google Maps takes 10 stops per route, so the trip is in '+parts.length+' parts. Open Part 2 when Part 1 is done.</div>':'')+
     btns+(window.ROUTE_DRIVER?'<button class="save" style="background:#7C3AED;margin-top:10px" onclick="sendTripToDriver()">🚚 Send this trip to the driver</button>':'')+
     (skipped.length?'<div style="margin-top:10px;font-size:13px;color:#C2410C;font-weight:700">⚠ Not in the route (short map link not read yet): '+skipped.map(function(s){return esc(s.name);}).join(", ")+'. Open them with 📍 separately, or open this screen once in the Android app.</div>':'')+
-    '<button class="cancel" onclick="window._routeResult=false;drawRoutePick()">← Change customers</button><button class="cancel" onclick="closeRoute()">Close</button>';$("sheet").scrollTop=0;}
+    '<button class="cancel" onclick="window._routeResult=false;drawRoutePick()">← Change customers</button><button class="cancel" onclick="closeRoute()">Close</button>';$("sheet").scrollTop=0;routeDragInit();}
 
 var first=true, sorders=[];
 function showBanner(t){var b=$("banner");b.textContent=t;b.classList.add("show");try{if(navigator.vibrate)navigator.vibrate([200,100,200]);}catch(e){}setTimeout(function(){b.classList.remove("show");},4000);}
