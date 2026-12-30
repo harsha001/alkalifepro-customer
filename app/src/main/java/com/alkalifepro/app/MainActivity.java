@@ -172,15 +172,16 @@ public class MainActivity extends Activity {
             if (qPhone != null) qPhone = qPhone.replaceAll("[^0-9]", "");
             phone = (qPhone != null && !qPhone.isEmpty()) ? qPhone : (path == null ? "" : path);
         } catch (Exception ignored) {}
-        Intent in = new Intent(Intent.ACTION_VIEW);
-        String deep = "https://wa.me/" + phone;
+        String q = "phone=" + phone;
         if (!text.isEmpty()) {
-            try { deep += "?text=" + java.net.URLEncoder.encode(text, "UTF-8"); } catch (Exception ignored) {}
+            try { q += "&text=" + java.net.URLEncoder.encode(text, "UTF-8"); } catch (Exception ignored) {}
         }
-        in.setData(Uri.parse(deep));
-        in.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        if (startInWhatsApp(in)) return;
-        try { startActivity(in); } catch (Exception e) { toast("WhatsApp is not installed."); }
+        Intent in = new Intent(Intent.ACTION_VIEW, Uri.parse("whatsapp://send?" + q));
+        // Always ask, so Dual Messenger / Dual apps / WhatsApp Business can be picked.
+        if (startWithChooser(in, "Open with which WhatsApp?")) return;
+        Intent web = new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + phone + (text.isEmpty() ? "" : "?" + q.substring(q.indexOf("&") + 1))));
+        web.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try { startActivity(web); } catch (Exception e) { toast("WhatsApp is not installed."); }
     }
 
     private void openUpi(String url) {
@@ -570,9 +571,8 @@ public class MainActivity extends Activity {
                     send.setType("text/plain");
                     send.putExtra(Intent.EXTRA_TEXT, text == null ? "" : text);
                     send.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    if (startInWhatsApp(send)) return;
                     try {
-                        Intent chooser = Intent.createChooser(send, "Share invoice");
+                        Intent chooser = Intent.createChooser(send, "Send with which WhatsApp?");
                         chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                         startActivity(chooser);
                     } catch (Throwable t) { toast("Could not open share."); }
@@ -613,27 +613,21 @@ public class MainActivity extends Activity {
             send.setClipData(android.content.ClipData.newRawUri("invoice", uri));
             send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
             if (shareJid != null) { send.putExtra("jid", shareJid); shareJid = null; }
-            if (startInWhatsApp(send)) return;
-            Intent chooser = Intent.createChooser(send, "Share invoice");
+            Intent chooser = Intent.createChooser(send, "Send with which WhatsApp?");
             chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(chooser);
         } catch (Throwable t) { toast("Could not share the invoice."); }
     }
 
-    // Open WhatsApp by package only (no exact screen), so phones with Dual Messenger /
-    // Dual apps ask which WhatsApp to use (first or second).
-    private boolean startInWhatsApp(Intent base) {
-        String[] pkgs = {"com.whatsapp", "com.whatsapp.w4b"};
-        for (String pkg : pkgs) {
-            try {
-                Intent i = new Intent(base);
-                i.setPackage(pkg);
-                if (getPackageManager().queryIntentActivities(i, 0).isEmpty()) continue;
-                startActivity(i);
-                return true;
-            } catch (Throwable ignored) {}
-        }
-        return false;
+    // Shows the system "open with" list every time, so both WhatsApps (dual apps) appear.
+    private boolean startWithChooser(Intent base, String title) {
+        try {
+            if (getPackageManager().queryIntentActivities(base, 0).isEmpty() && Build.VERSION.SDK_INT < 30) return false;
+            Intent chooser = Intent.createChooser(base, title);
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(chooser);
+            return true;
+        } catch (Throwable t) { return false; }
     }
 
     private void toast(final String msg) {

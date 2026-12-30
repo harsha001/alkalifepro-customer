@@ -128,6 +128,10 @@ function payPreferred(amount){
   },1500);
 }
 function $(i){return document.getElementById(i);}
+// WhatsApp link: in a phone browser use whatsapp:// so Android asks which WhatsApp (dual apps)
+function waHref(ph,text){ph=String(ph||"").replace(/[^0-9]/g,"");var t=text?encodeURIComponent(text):"";
+  if(!window.AndroidApp&&/Android/i.test(navigator.userAgent))return "whatsapp://send?"+(ph?"phone="+ph:"")+(t?(ph?"&":"")+"text="+t:"");
+  return "https://wa.me/"+ph+(t?"?text="+t:"");}
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function rupee(n){return "₹"+Number(n||0).toLocaleString('en-IN');}
 function fmt(ms){try{return new Date(ms).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});}catch(e){return "";}}
@@ -232,7 +236,7 @@ function shareInvoice(o){
   var cap="Invoice "+(o.invNo||"")+" from "+BIZ.name+" — "+rupee(amt)+". To pay: copy the UPI ID "+BIZ.upi+" into any UPI app (Pay UPI ID), or scan the QR in the PDF.";
   function asLink(){var msg="Invoice "+(o.invNo||"")+" from "+BIZ.name+" — "+rupee(amt)+".\nPay to UPI ID: "+BIZ.upi+" (copy it into any UPI app), or open the invoice: "+link;
     if(navigator.share){navigator.share({title:"ALKALIFE PRO Invoice",text:msg,url:link}).catch(function(){});return;}
-    window.open("https://wa.me/?text="+encodeURIComponent(msg),"_blank");}
+    window.open(waHref("",msg),"_blank");}
   pdfBusy(true);
   buildInvoicePdf(o).then(function(b64){pdfBusy(false);sharePdfB64(b64,invFileName(o),cap,"",asLink);})
   .catch(function(){pdfBusy(false);alert("Could not make the PDF (check internet). Sending the UPI ID by message instead.");asLink();});
