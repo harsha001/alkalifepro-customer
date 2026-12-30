@@ -1231,7 +1231,8 @@ function openLeads(){window._leadsOpen=true;var tab=window._leadTab||"now";
       (l.notes?'<div style="font-size:12px;color:var(--text);margin-top:4px">📝 '+esc(l.notes)+'</div>':'')+'</div>'+
       '<span class="pill" style="background:'+st[3]+';color:'+st[2]+';white-space:nowrap">'+st[1]+'</span></div>'+
       '<div class="acts"><button class="sm b-green" onclick="leadToCustomer(\''+l.id+'\')">✅ Add to customers</button>'+
-      (l.phone?'<button class="sm b-out" style="flex:0 0 auto;min-width:0;padding:9px 12px" onclick="dial(\''+esc(l.phone)+'\')">📞</button>':'')+
+      (l.phone?'<button class="sm b-out" style="flex:0 0 auto;min-width:0;padding:9px 12px" onclick="dial(\''+esc(l.phone)+'\')">📞</button>'+
+        '<button class="sm" style="flex:0 0 auto;min-width:0;padding:9px 12px;background:#25D366;color:#fff" aria-label="WhatsApp" onclick="waChat(\''+esc(l.phone)+'\')">💬</button>':'')+
       '<button class="sm b-out" style="flex:0 0 auto;min-width:0;padding:9px 12px" onclick="editLead(\''+l.id+'\')">✏️</button>'+
       '<button class="sm" style="flex:0 0 auto;min-width:0;background:#DC2626;color:#fff;padding:9px 12px" onclick="deleteLead(\''+l.id+'\')">🗑</button></div>'+
       (l.parked?'<button class="sm b-out" style="width:100%;margin-top:8px;padding:10px;color:#047857;border:2px solid #047857" onclick="leadPark(\''+l.id+'\',false)">↩️ Interested again — move back to Upcoming</button>'
@@ -1601,7 +1602,8 @@ function openCustomers(){
     var num=defaultNum(c.key,c.last);
     var hay=[c.company,c.contact||"",num].concat(c.phones||[]).concat(linkedGroup(c)).join(" ").toLowerCase();
     return '<div class="crow" data-s="'+esc(hay)+'"><button class="cn" onclick="custDetail('+i+')"><div class="nm" style="font-size:15px">'+esc(c.company)+'</div><div style="font-size:12px;color:var(--mute)">'+(c.contact?esc(c.contact)+' · ':'')+esc(num)+' · '+(c.count?c.count+' order'+(c.count!=1?'s':''):'new — no orders yet')+(c.added?' · added '+new Date(c.added).toLocaleDateString("en-IN",{day:"numeric",month:"short"}):'')+'</div>'+(priceOf(c.key)?'<div style="font-size:12px;color:#0D9488;font-weight:800">💰 '+money(priceOf(c.key).perBottle)+'/bottle'+(sizeTag(custProduct(c.key))?' · <span style="color:'+(is500(custProduct(c.key))?'#6D28D9':'#C2410C')+'">'+sizeOf(custProduct(c.key))+' ml</span>':'')+'</div>':'<div style="font-size:12px;color:#C2410C;font-weight:700">💰 No price set</div>')+'</button>'+
-      '<button class="sm b-green" style="flex:0 0 auto;min-width:0;padding:9px 12px" onclick="dialIdx('+i+')">📞 Call</button></div>';
+      '<div style="flex:0 0 auto;display:flex;flex-direction:column;gap:6px"><button class="sm b-green" style="min-width:0;padding:9px 12px" onclick="dialIdx('+i+')">📞 Call</button>'+
+      '<button class="sm" style="min-width:0;padding:9px 12px;background:#25D366;color:#fff" onclick="waIdx('+i+')">💬 WhatsApp</button></div></div>';
   }).join("");
   var q=window._custQ||"";
   var sm=window._custSort||"new",so=[["new","Latest added"],["old","Oldest added"],["az","Name A–Z"],["orders","Most orders"],["recent","Latest order"]];
@@ -1643,6 +1645,9 @@ function sendAnnounce(){
   picks.forEach(function(c){(c.phones.length?c.phones:[c.last]).forEach(function(ph){if(!ph)return;n++;db.collection("announcements").add({company:c.company,phone:ph,deliverDate:date,deliverTime:time||"",deliverTs:ts,note:note,sentAt:now}).catch(function(){});});});
   msg.style.display="block";msg.style.color="var(--green)";msg.textContent="✓ Delivery notice sent to "+picks.length+" customer"+(picks.length!=1?"s":"")+".";
 }
+function waChat(num){var p=String(num||"").replace(/[^0-9]/g,"");if(p.length===10)p="91"+p;
+  if(p.length<11){alert("No mobile number saved for this customer.");return;}window.location.href="https://wa.me/"+p;}
+function waIdx(i){var c=custList[i];if(c)waChat(defaultNum(c.key,c.last));}
 function dialIdx(i){var c=custList[i];if(c)dial(defaultNum(c.key,c.last));}
 function dialDef(){dial($("defNum").value);}
 function saveDefault(i){var c=custList[i];if(!c)return;var num=$("defNum").value.trim();if(!num){alert("Enter a number.");return;}db.collection("callDefaults").doc(c.key).set({company:c.company,number:num,updatedAt:Date.now()}).then(function(){var s=$("defSaved");if(s)s.style.display="block";}).catch(function(){alert("Could not save.");});}
