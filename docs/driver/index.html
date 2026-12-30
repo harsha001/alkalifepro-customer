@@ -123,6 +123,19 @@ function payPreferred(amount){
 }
 function $(i){return document.getElementById(i);}
 // WhatsApp link: in a phone browser use whatsapp:// so Android asks which WhatsApp (dual apps)
+function waGo(ph,text){var u=waHref(ph,text);
+  if(window.AndroidApp||!/Android/i.test(navigator.userAgent)||!navigator.share){window.location.href=u;return;}
+  var d=document.createElement("div");d.style.cssText="position:fixed;inset:0;z-index:2147483000;background:rgba(15,23,42,.45);display:flex;align-items:flex-end;justify-content:center";
+  d.innerHTML='<div style="background:#fff;border-radius:18px 18px 0 0;padding:16px;width:100%;max-width:520px;box-sizing:border-box;font-family:inherit">'+
+    '<div style="font-weight:800;font-size:16px;margin-bottom:10px">Send on WhatsApp</div>'+
+    '<button id="waG1" style="display:block;width:100%;border:0;border-radius:12px;background:#25D366;color:#fff;font-weight:800;font-size:15px;padding:13px;margin-bottom:8px">💬 Open the chat directly (main WhatsApp)</button>'+
+    '<button id="waG2" style="display:block;width:100%;border:0;border-radius:12px;background:#1D4ED8;color:#fff;font-weight:800;font-size:15px;padding:13px;margin-bottom:8px">📤 Choose which WhatsApp (pick the contact next)</button>'+
+    '<div style="font-size:12px;color:#64748B;margin-bottom:8px">Tip: in the ALKALIFE PRO Android app, choosing a WhatsApp opens this customer\'s chat directly.</div>'+
+    '<button id="waG3" style="display:block;width:100%;border:0;background:none;color:#64748B;font-weight:700;padding:8px">Cancel</button></div>';
+  document.body.appendChild(d);function x(){d.remove();}
+  d.querySelector("#waG1").onclick=function(){x();window.location.href=u;};
+  d.querySelector("#waG2").onclick=function(){x();var t=text||"Hello";if(ph&&!text)t="Hello";navigator.share({text:t}).catch(function(){});};
+  d.querySelector("#waG3").onclick=x;d.onclick=function(e){if(e.target===d)x();};}
 function waHref(ph,text){ph=String(ph||"").replace(/[^0-9]/g,"");var t=text?encodeURIComponent(text):"";
   if(!window.AndroidApp&&/Android/i.test(navigator.userAgent))return "whatsapp://send?"+(ph?"phone="+ph:"")+(t?(ph?"&":"")+"text="+t:"");
   return "https://wa.me/"+ph+(t?"?text="+t:"");}
@@ -225,7 +238,7 @@ function shareInvoice(o){
   var cap="Invoice "+(o.invNo||"")+" from "+BIZ.name+" — "+rupee(amt)+". Tap Pay in the PDF to pay via UPI.";
   function asLink(){var msg="Invoice "+(o.invNo||"")+" from "+BIZ.name+" — "+rupee(amt)+".\nTap to pay via UPI: "+link;
     if(navigator.share){navigator.share({title:"ALKALIFE PRO Invoice",text:msg,url:link}).catch(function(){});return;}
-    window.open(waHref("",msg),"_blank");}
+    waGo("",msg);}
   pdfBusy(true);
   buildInvoicePdf(o).then(function(b64){pdfBusy(false);sharePdfB64(b64,invFileName(o),cap,"",asLink);})
   .catch(function(){pdfBusy(false);alert("Could not make the PDF (check internet). Sending the pay link instead.");asLink();});

@@ -136,6 +136,19 @@ function payPreferred(amount){
 }
 function $(i){return document.getElementById(i);}
 // WhatsApp link: in a phone browser use whatsapp:// so Android asks which WhatsApp (dual apps)
+function waGo(ph,text){var u=waHref(ph,text);
+  if(window.AndroidApp||!/Android/i.test(navigator.userAgent)||!navigator.share){window.location.href=u;return;}
+  var d=document.createElement("div");d.style.cssText="position:fixed;inset:0;z-index:2147483000;background:rgba(15,23,42,.45);display:flex;align-items:flex-end;justify-content:center";
+  d.innerHTML='<div style="background:#fff;border-radius:18px 18px 0 0;padding:16px;width:100%;max-width:520px;box-sizing:border-box;font-family:inherit">'+
+    '<div style="font-weight:800;font-size:16px;margin-bottom:10px">Send on WhatsApp</div>'+
+    '<button id="waG1" style="display:block;width:100%;border:0;border-radius:12px;background:#25D366;color:#fff;font-weight:800;font-size:15px;padding:13px;margin-bottom:8px">💬 Open the chat directly (main WhatsApp)</button>'+
+    '<button id="waG2" style="display:block;width:100%;border:0;border-radius:12px;background:#1D4ED8;color:#fff;font-weight:800;font-size:15px;padding:13px;margin-bottom:8px">📤 Choose which WhatsApp (pick the contact next)</button>'+
+    '<div style="font-size:12px;color:#64748B;margin-bottom:8px">Tip: in the ALKALIFE PRO Android app, choosing a WhatsApp opens this customer\'s chat directly.</div>'+
+    '<button id="waG3" style="display:block;width:100%;border:0;background:none;color:#64748B;font-weight:700;padding:8px">Cancel</button></div>';
+  document.body.appendChild(d);function x(){d.remove();}
+  d.querySelector("#waG1").onclick=function(){x();window.location.href=u;};
+  d.querySelector("#waG2").onclick=function(){x();var t=text||"Hello";if(ph&&!text)t="Hello";navigator.share({text:t}).catch(function(){});};
+  d.querySelector("#waG3").onclick=x;d.onclick=function(e){if(e.target===d)x();};}
 function waHref(ph,text){ph=String(ph||"").replace(/[^0-9]/g,"");var t=text?encodeURIComponent(text):"";
   if(!window.AndroidApp&&/Android/i.test(navigator.userAgent))return "whatsapp://send?"+(ph?"phone="+ph:"")+(t?(ph?"&":"")+"text="+t:"");
   return "https://wa.me/"+ph+(t?"?text="+t:"");}
@@ -243,7 +256,7 @@ function shareInvoice(o){
   var cap="Invoice "+(o.invNo||"")+" from "+BIZ.name+" — "+rupee(amt)+". To pay: copy the UPI ID "+BIZ.upi+" into any UPI app (Pay UPI ID), or scan the QR in the PDF.";
   function asLink(){var msg="Invoice "+(o.invNo||"")+" from "+BIZ.name+" — "+rupee(amt)+".\nPay to UPI ID: "+BIZ.upi+" (copy it into any UPI app), or open the invoice: "+link;
     if(navigator.share){navigator.share({title:"ALKALIFE PRO Invoice",text:msg,url:link}).catch(function(){});return;}
-    window.open(waHref("",msg),"_blank");}
+    waGo("",msg);}
   pdfBusy(true);
   buildInvoicePdf(o).then(function(b64){pdfBusy(false);sharePdfB64(b64,invFileName(o),cap,"",asLink);})
   .catch(function(){pdfBusy(false);alert("Could not make the PDF (check internet). Sending the UPI ID by message instead.");asLink();});
@@ -1392,7 +1405,7 @@ function sendGroupBill(id){var g=findGroup(id);if(!g)return;var list=grpSelected
   var stNo="ST-"+Date.now().toString(36).toUpperCase().slice(-6);
   var ph=String(g.phone||"").replace(/[^0-9]/g,"");if(ph.length===10)ph="91"+ph;
   var cap="Combined bill "+stNo+" from "+BIZ.name+" for "+g.name+" — "+list.length+" invoice"+(list.length>1?"s":"")+", total "+rupee(total)+". Please pay everything in ONE payment: copy the UPI ID "+BIZ.upi+" into any UPI app, or scan the QR in the PDF.";
-  function asLink(){window.location.href=waHref(ph,cap+" "+payPageUrl(total,stNo));}
+  function asLink(){waGo(ph,cap+" "+payPageUrl(total,stNo));}
   var b=db.batch(),now=Date.now();list.forEach(function(o){b.update(db.collection("orders").doc(o.id),{stmtNo:stNo,stmtAt:now});});b.commit().catch(function(){});
   pdfBusy(true,"Preparing combined bill…");
   buildHtmlPdf(statementHtml(g,list,stNo,total)).then(function(b64){pdfBusy(false);sharePdfB64(b64,"ALKALIFE_PRO_"+stNo+".pdf",cap,ph,asLink);})
@@ -1504,10 +1517,10 @@ function openWa(id,hl){var o=findOrder(id);if(!o)return;window._waId=id;
   $("scrim").classList.add("open");}
 function waSend(kind){var o=findOrder(window._waId);if(!o)return;var ph=waNum(o);if(!ph){alert("This order has no phone number.");return;}
   var t=kind==="custom"?(($("waCustom")&&$("waCustom").value)||"").trim():waText(o,kind);if(!t){alert("Type a message first.");return;}
-  window.location.href=waHref(ph,t);}
+  waGo(ph,t);}
 function waInvoice(){var o=findOrder(window._waId);if(!o)return;var ph=waNum(o);
   var cap="Invoice "+(o.invNo||"")+" from "+BIZ.name+" — "+rupee(o.invTotal||0)+". To pay: copy the UPI ID "+BIZ.upi+" into any UPI app (Pay UPI ID), or scan the QR in the PDF.";
-  function asLink(){window.location.href=waHref(ph,cap+" "+payPageUrl(o.invTotal||0,o.invNo));}
+  function asLink(){waGo(ph,cap+" "+payPageUrl(o.invTotal||0,o.invNo));}
   pdfBusy(true);
   buildInvoicePdf(o).then(function(b64){pdfBusy(false);sharePdfB64(b64,invFileName(o),cap,ph,asLink);})
   .catch(function(){pdfBusy(false);alert("Could not make the PDF (check internet). Sending the message with the UPI ID instead.");asLink();});}
@@ -1651,7 +1664,7 @@ function sendAnnounce(){
   msg.style.display="block";msg.style.color="var(--green)";msg.textContent="✓ Delivery notice sent to "+picks.length+" customer"+(picks.length!=1?"s":"")+".";
 }
 function waChat(num){var p=String(num||"").replace(/[^0-9]/g,"");if(p.length===10)p="91"+p;
-  if(p.length<11){alert("No mobile number saved for this customer.");return;}window.location.href=waHref(p);}
+  if(p.length<11){alert("No mobile number saved for this customer.");return;}waGo(p);}
 function waIdx(i){var c=custList[i];if(c)waChat(defaultNum(c.key,c.last));}
 function dialIdx(i){var c=custList[i];if(c)dial(defaultNum(c.key,c.last));}
 function dialDef(){dial($("defNum").value);}

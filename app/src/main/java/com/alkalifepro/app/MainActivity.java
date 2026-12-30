@@ -172,13 +172,17 @@ public class MainActivity extends Activity {
             if (qPhone != null) qPhone = qPhone.replaceAll("[^0-9]", "");
             phone = (qPhone != null && !qPhone.isEmpty()) ? qPhone : (path == null ? "" : path);
         } catch (Exception ignored) {}
+        // Use the SHARE list: on Samsung it shows both WhatsApps (Dual Messenger) side by side.
+        // "jid" makes the chosen WhatsApp open this customer's chat directly.
+        Intent send = new Intent(Intent.ACTION_SEND);
+        send.setType("text/plain");
+        send.putExtra(Intent.EXTRA_TEXT, text.isEmpty() ? "Hello" : text);
+        if (phone.length() >= 10) send.putExtra("jid", phone + "@s.whatsapp.net");
+        if (startWithChooser(send, "Send with which WhatsApp?")) return;
         String q = "phone=" + phone;
         if (!text.isEmpty()) {
             try { q += "&text=" + java.net.URLEncoder.encode(text, "UTF-8"); } catch (Exception ignored) {}
         }
-        Intent in = new Intent(Intent.ACTION_VIEW, Uri.parse("whatsapp://send?" + q));
-        // Always ask, so Dual Messenger / Dual apps / WhatsApp Business can be picked.
-        if (startWithChooser(in, "Open with which WhatsApp?")) return;
         Intent web = new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + phone + (text.isEmpty() ? "" : "?" + q.substring(q.indexOf("&") + 1))));
         web.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try { startActivity(web); } catch (Exception e) { toast("WhatsApp is not installed."); }
