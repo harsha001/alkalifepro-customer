@@ -859,7 +859,7 @@ function saveCustLoc(key,co){var v=$("locIn").value.trim(),m=$("locMsg");if(!v){
     setTimeout(function(){try{custDetail(custList.findIndex(function(c){return c.key===key;}));}catch(e){}},1200);})
   .catch(function(){m.innerHTML='<span style="color:var(--red)">Could not save. Check internet.</span>';});}
 // Final payment (past orders): where the money went + a comment
-var PAY_MODES=["To Alkalife a/c","To Harsha a/c","To Vini a/c","Hand cash"];
+var PAY_MODES=["To Alkalife a/c","To Harsha a/c","To Vini a/c","To Kavya Indusind A/C","Hand cash"];
 function payBox(o){var m=o.payMode||"",saved=!!o.payMode||!!o.payNote;
   return '<div style="margin-top:10px;border:1px solid '+(saved?'#BBF7D0':'#E2E8F0')+';background:'+(saved?'#F0FDF4':'#F8FAFC')+';border-radius:12px;padding:10px 12px">'+
     '<div style="font-size:13px;font-weight:800;color:#15803D">💵 Final payment'+(saved&&o.payInfoAt?' <span style="font-weight:600;color:var(--mute)">· saved '+fmt(o.payInfoAt)+'</span>':'')+'</div>'+
