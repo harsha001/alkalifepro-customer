@@ -620,22 +620,17 @@ public class MainActivity extends Activity {
         } catch (Throwable t) { toast("Could not share the invoice."); }
     }
 
-    // Launch WhatsApp by exact component so Android doesn't ask which WhatsApp
-    // (Dual Messenger / work profile) to use.
+    // Open WhatsApp by package only (no exact screen), so phones with Dual Messenger /
+    // Dual apps ask which WhatsApp to use (first or second).
     private boolean startInWhatsApp(Intent base) {
         String[] pkgs = {"com.whatsapp", "com.whatsapp.w4b"};
         for (String pkg : pkgs) {
             try {
                 Intent i = new Intent(base);
                 i.setPackage(pkg);
-                java.util.List<android.content.pm.ResolveInfo> l = getPackageManager().queryIntentActivities(i, 0);
-                for (android.content.pm.ResolveInfo r : l) {
-                    if (r.activityInfo != null && pkg.equals(r.activityInfo.packageName)) {
-                        i.setClassName(pkg, r.activityInfo.name);
-                        startActivity(i);
-                        return true;
-                    }
-                }
+                if (getPackageManager().queryIntentActivities(i, 0).isEmpty()) continue;
+                startActivity(i);
+                return true;
             } catch (Throwable ignored) {}
         }
         return false;
